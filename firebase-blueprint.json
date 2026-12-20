@@ -1,0 +1,714 @@
+{
+  "entities": {
+    "UserProject": {
+      "title": "UserProject",
+      "description": "Synced multilingual document project owned by a verified user",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "sourceFileName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "sourceFormat": {
+          "type": "string",
+          "enum": ["docx", "doc", "pdf", "rtf", "txt", "md", "manual", "ai-book"]
+        },
+        "primaryLanguage": {
+          "type": "string",
+          "enum": ["om", "am", "ti", "sid", "wal", "aa", "en"]
+        },
+        "segments": {
+          "type": "array",
+          "description": "Bounded list of segmented paragraphs (max 250)"
+        },
+        "characterCast": {
+          "type": "array",
+          "description": "Optional character voice cast (max 25)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "sourceFileName",
+        "sourceFormat",
+        "primaryLanguage",
+        "segments",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserBook": {
+      "title": "UserBook",
+      "description": "Synced multi-chapter book manuscript owned by a verified user (supports subcollection chapters for 200-500 page volumes)",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 360
+        },
+        "synopsis": {
+          "type": "string",
+          "maxLength": 2400
+        },
+        "language": {
+          "type": "string",
+          "enum": ["om", "am", "ti", "sid", "wal", "aa", "en", "trilingual"]
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "targetPages": {
+          "type": "number"
+        },
+        "provider": {
+          "type": "string",
+          "enum": ["gemini-free", "local-ollama"]
+        },
+        "chapters": {
+          "type": "array",
+          "description": "Inline chapters for compact books (max 40; empty when storageMode is subcollection)"
+        },
+        "storageMode": {
+          "type": "string",
+          "enum": ["inline", "subcollection"]
+        },
+        "chapterCount": {
+          "type": "number"
+        },
+        "narrativePov": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "tone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "formatStyle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "literaryRegister": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "literaryDepth": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "themesOrMotifs": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "personalDevTrack": {
+          "type": "boolean"
+        },
+        "disciplinesIncluded": {
+          "type": "array",
+          "description": "Optional list of included personal development disciplines (max 10)"
+        },
+        "citationStyle": {
+          "type": "string",
+          "enum": ["apa", "mla", "chicago", "harvard", "ieee"]
+        },
+        "evidenceGroundingEnabled": {
+          "type": "boolean"
+        },
+        "bibliography": {
+          "type": "array",
+          "description": "Compiled deduplicated book-level bibliography sources (max 150)"
+        },
+        "dailyEditionDateKey": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dailyEditionTrack": {
+          "type": "string",
+          "enum": ["alternating", "personal-dev", "oromo-love", "oromo-classical", "multilingual-treatise"]
+        },
+        "characterCast": {
+          "type": "array",
+          "description": "Optional character voice cast (max 25)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "subtitle",
+        "synopsis",
+        "language",
+        "genre",
+        "targetPages",
+        "provider",
+        "chapters",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyCheckpoint": {
+      "title": "DailyCheckpoint",
+      "description": "Resumable daily book generation checkpoint persisted per dateKey for 200-300+ page volumes",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "blueprintSeedId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "resolvedTrack": {
+          "type": "string",
+          "enum": ["alternating", "personal-dev", "oromo-love", "oromo-classical", "multilingual-treatise"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["om", "am", "ti", "sid", "wal", "aa", "en", "trilingual"]
+        },
+        "targetPages": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 360
+        },
+        "synopsis": {
+          "type": "string",
+          "maxLength": 2400
+        },
+        "previousSummary": {
+          "type": "string",
+          "maxLength": 2400
+        },
+        "plannedPagesSoFar": {
+          "type": "number"
+        },
+        "completedCount": {
+          "type": "number"
+        },
+        "volumeNumber": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["in_progress", "completed"]
+        },
+        "plannedChapters": {
+          "type": "array",
+          "description": "Planned chapter outline entries across volumes (max 120)"
+        },
+        "characterCast": {
+          "type": "array",
+          "description": "Optional character voice cast (max 25)"
+        },
+        "publishedBookId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "publishedShareId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "dateKey",
+        "blueprintSeedId",
+        "resolvedTrack",
+        "language",
+        "targetPages",
+        "title",
+        "subtitle",
+        "synopsis",
+        "previousSummary",
+        "plannedPagesSoFar",
+        "completedCount",
+        "volumeNumber",
+        "status",
+        "plannedChapters",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookChapterDoc": {
+      "title": "BookChapterDoc",
+      "description": "Individual chapter document stored in book or checkpoint subcollections to bypass 1MB document limits",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chapterNumber": {
+          "type": "number"
+        },
+        "chapterTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "targetPagesForChapter": {
+          "type": "number"
+        },
+        "continuitySummary": {
+          "type": "string",
+          "maxLength": 2400
+        },
+        "settingCue": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "narrativeArcBeat": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "epigraph": {
+          "type": "object",
+          "description": "Optional proverb or philosophical epigraph"
+        },
+        "sections": {
+          "type": "array",
+          "description": "Chapter prose sections (max 40)"
+        },
+        "disciplineInsights": {
+          "type": "array",
+          "description": "5-Discipline Synthesis Matrix items (max 10)"
+        },
+        "caseStudy": {
+          "type": "object",
+          "description": "Optional interdisciplinary case study"
+        },
+        "actionProtocol": {
+          "type": "object",
+          "description": "Optional weekly mastery protocol and Socratic question"
+        },
+        "culturalNotes": {
+          "type": "array",
+          "description": "Optional cultural & scholarly lexicon notes (max 25)"
+        },
+        "characterVoiceNotes": {
+          "type": "array",
+          "description": "Optional character speaking notes (max 25)"
+        },
+        "evidencePack": {
+          "type": "object",
+          "description": "Optional search-grounded evidence claims, counter-arguments, limitations, and cited sources"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "parentId",
+        "chapterNumber",
+        "chapterTitle",
+        "targetPagesForChapter",
+        "continuitySummary",
+        "sections",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LexiconEntry": {
+      "title": "LexiconEntry",
+      "description": "Custom Qubee/Fidel pronunciation override owned by a user",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "term": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phonetic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "language": {
+          "type": "string",
+          "enum": ["om", "am", "ti", "sid", "wal", "aa", "en"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "term",
+        "phonetic",
+        "language",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicShare": {
+      "title": "PublicShare",
+      "description": "Publicly readable catalog item & share link (no PII)",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["book", "project"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 360
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "language": {
+          "type": "string",
+          "enum": ["om", "am", "ti", "sid", "wal", "aa", "en", "trilingual"]
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "contentBlocks": {
+          "type": "array",
+          "description": "Bounded paragraphs/chapters snapshot (max 150)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "authorName",
+        "kind",
+        "title",
+        "subtitle",
+        "summary",
+        "language",
+        "genre",
+        "isPublic",
+        "contentBlocks",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NarratorVideo": {
+      "title": "Narrator Video Metadata",
+      "description": "Metadata for an Afaan Oromoo narrator video stored locally in the browser library (binary video stays in IndexedDB).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "scriptPreview": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "narratorPersona": {
+          "type": "string",
+          "enum": ["male-odaa", "female-birraa"]
+        },
+        "voiceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "language": {
+          "type": "string",
+          "enum": ["om", "am", "ti", "sid", "wal", "aa", "en"]
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["16:9", "9:16"]
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "sourceBookId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sourceBookTitle": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "chapterNumber": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "scriptPreview",
+        "narratorPersona",
+        "voiceName",
+        "language",
+        "aspectRatio",
+        "mimeType",
+        "fileName",
+        "sizeBytes",
+        "durationSec",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DramaSeries": {
+      "title": "DramaSeries",
+      "description": "Private series film & drama bible and episode scripts owned by a verified user (video blobs stay local in IndexedDB).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "premise": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "tone": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "eraSetting": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "language": {
+          "type": "string",
+          "enum": ["om", "am", "ti", "sid", "wal", "aa", "en"]
+        },
+        "currentSeason": {
+          "type": "number"
+        },
+        "targetEpisodesPerSeason": {
+          "type": "number"
+        },
+        "bible": {
+          "type": "object",
+          "description": "Series bible metadata, cast, season arc, and episode roadmap"
+        },
+        "episodes": {
+          "type": "array",
+          "description": "Bounded episode scripts and continuity metadata without binary video blobs (max 40)"
+        },
+        "unresolvedThreads": {
+          "type": "array",
+          "description": "Open narrative threads carried forward between episodes (max 30)"
+        },
+        "resolvedThreads": {
+          "type": "array",
+          "description": "Resolved narrative threads archive (max 60)"
+        },
+        "autoContinueEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "premise",
+        "genre",
+        "tone",
+        "eraSetting",
+        "language",
+        "currentSeason",
+        "targetEpisodesPerSeason",
+        "bible",
+        "episodes",
+        "unresolvedThreads",
+        "resolvedThreads",
+        "autoContinueEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/UserProject" },
+      "description": "User's private synced document projects"
+    },
+    "/users/{userId}/books/{bookId}": {
+      "schema": { "$ref": "#/entities/UserBook" },
+      "description": "User's private synced generated books"
+    },
+    "/users/{userId}/books/{bookId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/BookChapterDoc" },
+      "description": "Chunked full-fidelity book chapter documents for multi-volume 200-500 page books"
+    },
+    "/users/{userId}/daily_checkpoints/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyCheckpoint" },
+      "description": "Durable resumable daily book generation checkpoint metadata & outline"
+    },
+    "/users/{userId}/daily_checkpoints/{dateKey}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/BookChapterDoc" },
+      "description": "Incremental per-chapter checkpoint documents written during daily generation"
+    },
+    "/users/{userId}/lexicon/{entryId}": {
+      "schema": { "$ref": "#/entities/LexiconEntry" },
+      "description": "User's private custom pronunciation dictionary entries"
+    },
+    "/users/{userId}/narrator_videos/{videoId}": {
+      "schema": { "$ref": "#/entities/NarratorVideo" },
+      "description": "User's private narrator video library metadata (binary media stored locally in IndexedDB)"
+    },
+    "/users/{userId}/series/{seriesId}": {
+      "schema": { "$ref": "#/entities/DramaSeries" },
+      "description": "User's private film & drama series bible, episode scripts, and continuation state (binary videos stay local in IndexedDB)"
+    },
+    "/public_shares/{shareId}": {
+      "schema": { "$ref": "#/entities/PublicShare" },
+      "description": "Publicly shared books/passages for community reading & listening links"
+    }
+  }
+}

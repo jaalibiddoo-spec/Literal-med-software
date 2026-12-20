@@ -1,0 +1,827 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang in ['om', 'am', 'ti', 'sid', 'wal', 'aa', 'en'];
+    }
+
+    function isValidBookLanguage(lang) {
+      return lang is string && lang in ['om', 'am', 'ti', 'sid', 'wal', 'aa', 'en', 'trilingual'];
+    }
+
+    function isValidSourceFormat(fmt) {
+      return fmt is string && fmt in ['docx', 'doc', 'pdf', 'rtf', 'txt', 'md', 'manual', 'ai-book'];
+    }
+
+    function isValidProvider(p) {
+      return p is string && p in ['gemini-free', 'local-ollama'];
+    }
+
+    function isValidDailyTrack(track) {
+      return track is string && track in ['alternating', 'personal-dev', 'oromo-love', 'oromo-classical', 'multilingual-treatise'];
+    }
+
+    function isValidCitationStyle(style) {
+      return style is string && style in ['apa', 'mla', 'chicago', 'harvard', 'ieee'];
+    }
+
+    function isBoundedOptionalList(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxLen &&
+        (data[key].size() == 0 || data[key][0] is map)
+      );
+    }
+
+    function isBoundedOptionalStringList(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxLen &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptionalId(data, key) {
+      return !(key in data) || isValidId(data[key]);
+    }
+
+    function isValidUserProject(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'sourceFileName',
+          'sourceFormat',
+          'primaryLanguage',
+          'segments',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'sourceFileName',
+          'sourceFormat',
+          'primaryLanguage',
+          'segments',
+          'characterCast',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.sourceFileName is string && data.sourceFileName.size() <= 200 &&
+        isValidSourceFormat(data.sourceFormat) &&
+        isValidLanguage(data.primaryLanguage) &&
+        data.segments is list && data.segments.size() <= 250 &&
+        (data.segments.size() == 0 || data.segments[0] is map) &&
+        isBoundedOptionalList(data, 'characterCast', 25) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserBook(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'subtitle',
+          'synopsis',
+          'language',
+          'genre',
+          'targetPages',
+          'provider',
+          'chapters',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'subtitle',
+          'synopsis',
+          'language',
+          'genre',
+          'targetPages',
+          'provider',
+          'chapters',
+          'storageMode',
+          'chapterCount',
+          'narrativePov',
+          'tone',
+          'formatStyle',
+          'literaryRegister',
+          'literaryDepth',
+          'themesOrMotifs',
+          'personalDevTrack',
+          'disciplinesIncluded',
+          'citationStyle',
+          'evidenceGroundingEnabled',
+          'bibliography',
+          'dailyEditionDateKey',
+          'dailyEditionTrack',
+          'characterCast',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.subtitle is string && data.subtitle.size() <= 360 &&
+        data.synopsis is string && data.synopsis.size() <= 2400 &&
+        isValidBookLanguage(data.language) &&
+        data.genre is string && data.genre.size() <= 120 &&
+        data.targetPages is number && data.targetPages >= 1 && data.targetPages <= 500 &&
+        isValidProvider(data.provider) &&
+        data.chapters is list && data.chapters.size() <= 40 &&
+        (data.chapters.size() == 0 || data.chapters[0] is map) &&
+        (!('storageMode' in data) || (data.storageMode is string && data.storageMode in ['inline', 'subcollection'])) &&
+        (!('chapterCount' in data) || (data.chapterCount is number && data.chapterCount >= 0 && data.chapterCount <= 200)) &&
+        isOptionalString(data, 'narrativePov', 80) &&
+        isOptionalString(data, 'tone', 80) &&
+        isOptionalString(data, 'formatStyle', 80) &&
+        isOptionalString(data, 'literaryRegister', 80) &&
+        isOptionalString(data, 'literaryDepth', 80) &&
+        isOptionalString(data, 'themesOrMotifs', 600) &&
+        (!('personalDevTrack' in data) || data.personalDevTrack is bool) &&
+        isBoundedOptionalStringList(data, 'disciplinesIncluded', 10) &&
+        (!('citationStyle' in data) || isValidCitationStyle(data.citationStyle)) &&
+        (!('evidenceGroundingEnabled' in data) || data.evidenceGroundingEnabled is bool) &&
+        isBoundedOptionalList(data, 'bibliography', 150) &&
+        (!('dailyEditionDateKey' in data) || (isValidId(data.dailyEditionDateKey) && data.dailyEditionDateKey.size() <= 32)) &&
+        (!('dailyEditionTrack' in data) || isValidDailyTrack(data.dailyEditionTrack)) &&
+        isBoundedOptionalList(data, 'characterCast', 25) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyCheckpoint(data, userId, dateKey) {
+      return data.keys().hasAll([
+          'ownerId',
+          'dateKey',
+          'blueprintSeedId',
+          'resolvedTrack',
+          'language',
+          'targetPages',
+          'title',
+          'subtitle',
+          'synopsis',
+          'previousSummary',
+          'plannedPagesSoFar',
+          'completedCount',
+          'volumeNumber',
+          'status',
+          'plannedChapters',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'dateKey',
+          'blueprintSeedId',
+          'resolvedTrack',
+          'language',
+          'targetPages',
+          'title',
+          'subtitle',
+          'synopsis',
+          'previousSummary',
+          'plannedPagesSoFar',
+          'completedCount',
+          'volumeNumber',
+          'status',
+          'plannedChapters',
+          'characterCast',
+          'publishedBookId',
+          'publishedShareId',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.dateKey) &&
+        data.dateKey == dateKey &&
+        data.dateKey.size() <= 32 &&
+        data.blueprintSeedId is string && data.blueprintSeedId.size() >= 1 && data.blueprintSeedId.size() <= 120 &&
+        isValidDailyTrack(data.resolvedTrack) &&
+        isValidBookLanguage(data.language) &&
+        data.targetPages is number && data.targetPages >= 1 && data.targetPages <= 500 &&
+        data.title is string && data.title.size() <= 240 &&
+        data.subtitle is string && data.subtitle.size() <= 360 &&
+        data.synopsis is string && data.synopsis.size() <= 2400 &&
+        data.previousSummary is string && data.previousSummary.size() <= 2400 &&
+        data.plannedPagesSoFar is number && data.plannedPagesSoFar >= 0 && data.plannedPagesSoFar <= 1500 &&
+        data.completedCount is number && data.completedCount >= 0 && data.completedCount <= 200 &&
+        data.volumeNumber is number && data.volumeNumber >= 0 && data.volumeNumber <= 30 &&
+        data.status is string && data.status in ['in_progress', 'completed'] &&
+        data.plannedChapters is list && data.plannedChapters.size() <= 120 &&
+        (data.plannedChapters.size() == 0 || data.plannedChapters[0] is map) &&
+        isBoundedOptionalList(data, 'characterCast', 25) &&
+        isOptionalId(data, 'publishedBookId') &&
+        isOptionalId(data, 'publishedShareId') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChapterDoc(data, userId, parentId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'parentId',
+          'chapterNumber',
+          'chapterTitle',
+          'targetPagesForChapter',
+          'continuitySummary',
+          'sections',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'parentId',
+          'chapterNumber',
+          'chapterTitle',
+          'targetPagesForChapter',
+          'continuitySummary',
+          'settingCue',
+          'narrativeArcBeat',
+          'epigraph',
+          'sections',
+          'disciplineInsights',
+          'caseStudy',
+          'actionProtocol',
+          'culturalNotes',
+          'characterVoiceNotes',
+          'evidencePack',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.parentId) &&
+        data.parentId == parentId &&
+        data.chapterNumber is number && data.chapterNumber >= 1 && data.chapterNumber <= 200 &&
+        data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 240 &&
+        data.targetPagesForChapter is number && data.targetPagesForChapter >= 1 && data.targetPagesForChapter <= 50 &&
+        data.continuitySummary is string && data.continuitySummary.size() <= 2400 &&
+        isOptionalString(data, 'settingCue', 400) &&
+        isOptionalString(data, 'narrativeArcBeat', 300) &&
+        (!('epigraph' in data) || data.epigraph is map) &&
+        data.sections is list && data.sections.size() <= 40 &&
+        (data.sections.size() == 0 || data.sections[0] is map) &&
+        isBoundedOptionalList(data, 'disciplineInsights', 10) &&
+        (!('caseStudy' in data) || data.caseStudy is map) &&
+        (!('actionProtocol' in data) || data.actionProtocol is map) &&
+        isBoundedOptionalList(data, 'culturalNotes', 25) &&
+        isBoundedOptionalList(data, 'characterVoiceNotes', 25) &&
+        (!('evidencePack' in data) || data.evidencePack is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLexiconEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'term',
+          'phonetic',
+          'language',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'term',
+          'phonetic',
+          'language',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.term is string && data.term.size() >= 1 && data.term.size() <= 120 &&
+        data.phonetic is string && data.phonetic.size() >= 1 && data.phonetic.size() <= 180 &&
+        isValidLanguage(data.language) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicShare(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'authorName',
+          'kind',
+          'title',
+          'subtitle',
+          'summary',
+          'language',
+          'genre',
+          'isPublic',
+          'contentBlocks',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'authorName',
+          'kind',
+          'title',
+          'subtitle',
+          'summary',
+          'language',
+          'genre',
+          'isPublic',
+          'contentBlocks',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+        data.kind is string && data.kind in ['book', 'project'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.subtitle is string && data.subtitle.size() <= 360 &&
+        data.summary is string && data.summary.size() <= 1200 &&
+        isValidBookLanguage(data.language) &&
+        data.genre is string && data.genre.size() <= 120 &&
+        data.isPublic is bool &&
+        data.contentBlocks is list && data.contentBlocks.size() >= 1 && data.contentBlocks.size() <= 150 &&
+        data.contentBlocks[0] is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNarratorVideo(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'scriptPreview',
+          'narratorPersona',
+          'voiceName',
+          'language',
+          'aspectRatio',
+          'mimeType',
+          'fileName',
+          'sizeBytes',
+          'durationSec',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'scriptPreview',
+          'narratorPersona',
+          'voiceName',
+          'language',
+          'aspectRatio',
+          'mimeType',
+          'fileName',
+          'sizeBytes',
+          'durationSec',
+          'sourceBookId',
+          'sourceBookTitle',
+          'chapterNumber',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.scriptPreview is string && data.scriptPreview.size() <= 1200 &&
+        data.narratorPersona is string && data.narratorPersona in ['male-odaa', 'female-birraa'] &&
+        data.voiceName is string && data.voiceName.size() >= 1 && data.voiceName.size() <= 60 &&
+        isValidLanguage(data.language) &&
+        data.aspectRatio is string && data.aspectRatio in ['16:9', '9:16'] &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 80 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 500000000 &&
+        data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 14400 &&
+        (!('sourceBookId' in data) || (data.sourceBookId is string && data.sourceBookId.size() <= 128)) &&
+        (!('sourceBookTitle' in data) || (data.sourceBookTitle is string && data.sourceBookTitle.size() <= 240)) &&
+        (!('chapterNumber' in data) || (data.chapterNumber is number && data.chapterNumber >= 1 && data.chapterNumber <= 5000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDramaSeries(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'premise',
+          'genre',
+          'tone',
+          'eraSetting',
+          'language',
+          'currentSeason',
+          'targetEpisodesPerSeason',
+          'bible',
+          'episodes',
+          'unresolvedThreads',
+          'resolvedThreads',
+          'autoContinueEnabled',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'premise',
+          'genre',
+          'tone',
+          'eraSetting',
+          'language',
+          'currentSeason',
+          'targetEpisodesPerSeason',
+          'bible',
+          'episodes',
+          'unresolvedThreads',
+          'resolvedThreads',
+          'autoContinueEnabled',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.premise is string && data.premise.size() <= 2000 &&
+        data.genre is string && data.genre.size() <= 120 &&
+        data.tone is string && data.tone.size() <= 120 &&
+        data.eraSetting is string && data.eraSetting.size() <= 240 &&
+        isValidLanguage(data.language) &&
+        data.currentSeason is number && data.currentSeason >= 1 && data.currentSeason <= 50 &&
+        data.targetEpisodesPerSeason is number && data.targetEpisodesPerSeason >= 1 && data.targetEpisodesPerSeason <= 24 &&
+        data.bible is map &&
+        data.episodes is list && data.episodes.size() <= 40 &&
+        (data.episodes.size() == 0 || data.episodes[0] is map) &&
+        data.unresolvedThreads is list && data.unresolvedThreads.size() <= 30 &&
+        (data.unresolvedThreads.size() == 0 || data.unresolvedThreads[0] is string) &&
+        data.resolvedThreads is list && data.resolvedThreads.size() <= 60 &&
+        (data.resolvedThreads.size() == 0 || data.resolvedThreads[0] is string) &&
+        data.autoContinueEnabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Startup connection validation probe
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // User-scoped synced projects
+    match /users/{userId}/projects/{projectId} {
+      allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(projectId) && isOwner(userId) &&
+        isValidUserProject(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(projectId) && isOwner(userId) &&
+        isValidUserProject(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'sourceFileName',
+          'sourceFormat',
+          'primaryLanguage',
+          'segments',
+          'characterCast',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+    }
+
+    // User-scoped synced AI books
+    match /users/{userId}/books/{bookId} {
+      allow get: if isValidId(userId) && isValidId(bookId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(bookId) && isOwner(userId) &&
+        isValidUserBook(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(bookId) && isOwner(userId) &&
+        isValidUserBook(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'subtitle',
+          'synopsis',
+          'language',
+          'genre',
+          'targetPages',
+          'provider',
+          'chapters',
+          'storageMode',
+          'chapterCount',
+          'narrativePov',
+          'tone',
+          'formatStyle',
+          'literaryRegister',
+          'literaryDepth',
+          'themesOrMotifs',
+          'personalDevTrack',
+          'disciplinesIncluded',
+          'citationStyle',
+          'evidenceGroundingEnabled',
+          'bibliography',
+          'dailyEditionDateKey',
+          'dailyEditionTrack',
+          'characterCast',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(bookId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+      // Chunked full-fidelity book chapters (Master Gate parent verification)
+      match /chapters/{chapterId} {
+        allow get: if isValidId(userId) && isValidId(bookId) && isValidId(chapterId) && isOwner(userId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/books/$(bookId)) &&
+          get(/databases/$(database)/documents/users/$(userId)/books/$(bookId)).data.ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid &&
+          get(/databases/$(database)/documents/users/$(userId)/books/$(bookId)).data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(bookId) && isValidId(chapterId) && isOwner(userId) &&
+          isValidChapterDoc(incoming(), userId, bookId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/books/$(bookId)) &&
+          get(/databases/$(database)/documents/users/$(userId)/books/$(bookId)).data.ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(bookId) && isValidId(chapterId) && isOwner(userId) &&
+          isValidChapterDoc(incoming(), userId, bookId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().parentId == existing().parentId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          get(/databases/$(database)/documents/users/$(userId)/books/$(bookId)).data.ownerId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'chapterNumber',
+            'chapterTitle',
+            'targetPagesForChapter',
+            'continuitySummary',
+            'settingCue',
+            'narrativeArcBeat',
+            'epigraph',
+            'sections',
+            'disciplineInsights',
+            'caseStudy',
+            'actionProtocol',
+            'culturalNotes',
+            'characterVoiceNotes',
+            'evidencePack',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(bookId) && isValidId(chapterId) && isOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // Durable resumable daily book generation checkpoints
+    match /users/{userId}/daily_checkpoints/{dateKey} {
+      allow get: if isValidId(userId) && isValidId(dateKey) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(dateKey) && isOwner(userId) &&
+        isValidDailyCheckpoint(incoming(), userId, dateKey) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(dateKey) && isOwner(userId) &&
+        isValidDailyCheckpoint(incoming(), userId, dateKey) &&
+        existing().ownerId == request.auth.uid &&
+        existing().status != 'completed' &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().dateKey == existing().dateKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'blueprintSeedId',
+          'resolvedTrack',
+          'language',
+          'targetPages',
+          'title',
+          'subtitle',
+          'synopsis',
+          'previousSummary',
+          'plannedPagesSoFar',
+          'completedCount',
+          'volumeNumber',
+          'status',
+          'plannedChapters',
+          'characterCast',
+          'publishedBookId',
+          'publishedShareId',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(dateKey) && isOwner(userId) && existing().ownerId == request.auth.uid;
+
+      // Incremental checkpoint chapter documents (Master Gate parent verification)
+      match /chapters/{chapterId} {
+        allow get: if isValidId(userId) && isValidId(dateKey) && isValidId(chapterId) && isOwner(userId) &&
+          exists(/databases/$(database)/documents/users/$(userId)/daily_checkpoints/$(dateKey)) &&
+          get(/databases/$(database)/documents/users/$(userId)/daily_checkpoints/$(dateKey)).data.ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && existing().ownerId == request.auth.uid &&
+          get(/databases/$(database)/documents/users/$(userId)/daily_checkpoints/$(dateKey)).data.ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(dateKey) && isValidId(chapterId) && isOwner(userId) &&
+          isValidChapterDoc(incoming(), userId, dateKey) &&
+          exists(/databases/$(database)/documents/users/$(userId)/daily_checkpoints/$(dateKey)) &&
+          get(/databases/$(database)/documents/users/$(userId)/daily_checkpoints/$(dateKey)).data.ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(dateKey) && isValidId(chapterId) && isOwner(userId) &&
+          isValidChapterDoc(incoming(), userId, dateKey) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().parentId == existing().parentId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          get(/databases/$(database)/documents/users/$(userId)/daily_checkpoints/$(dateKey)).data.ownerId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'chapterNumber',
+            'chapterTitle',
+            'targetPagesForChapter',
+            'continuitySummary',
+            'settingCue',
+            'narrativeArcBeat',
+            'epigraph',
+            'sections',
+            'disciplineInsights',
+            'caseStudy',
+            'actionProtocol',
+            'culturalNotes',
+            'characterVoiceNotes',
+            'evidencePack',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(dateKey) && isValidId(chapterId) && isOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // User-scoped synced pronunciation lexicon entries
+    match /users/{userId}/lexicon/{entryId} {
+      allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(entryId) && isOwner(userId) &&
+        isValidLexiconEntry(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(entryId) && isOwner(userId) &&
+        isValidLexiconEntry(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'term',
+          'phonetic',
+          'language',
+          'notes',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+    }
+
+    // User-scoped narrator video library metadata (binary blobs stay local in IndexedDB)
+    match /users/{userId}/narrator_videos/{videoId} {
+      allow get: if isValidId(userId) && isValidId(videoId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(videoId) && isOwner(userId) &&
+        isValidNarratorVideo(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(videoId) && isOwner(userId) &&
+        isValidNarratorVideo(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'scriptPreview',
+          'narratorPersona',
+          'voiceName',
+          'language',
+          'aspectRatio',
+          'mimeType',
+          'fileName',
+          'sizeBytes',
+          'durationSec',
+          'sourceBookId',
+          'sourceBookTitle',
+          'chapterNumber',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(videoId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+    }
+
+    // User-scoped film & drama series scripts and continuation state (binary videos stay local in IndexedDB)
+    match /users/{userId}/series/{seriesId} {
+      allow get: if isValidId(userId) && isValidId(seriesId) && isOwner(userId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(userId) && isValidId(seriesId) && isOwner(userId) &&
+        isValidDramaSeries(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidId(seriesId) && isOwner(userId) &&
+        isValidDramaSeries(incoming(), userId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'premise',
+          'genre',
+          'tone',
+          'eraSetting',
+          'language',
+          'currentSeason',
+          'targetEpisodesPerSeason',
+          'bible',
+          'episodes',
+          'unresolvedThreads',
+          'resolvedThreads',
+          'autoContinueEnabled',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(seriesId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Public catalog & shareable read/listen links (no PII)
+    match /public_shares/{shareId} {
+      allow get: if isValidId(shareId) && (
+        resource == null ||
+        existing().isPublic == true ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if existing().isPublic == true ||
+        (isVerifiedUser() && existing().ownerId == request.auth.uid);
+      allow create: if isValidId(shareId) && isVerifiedUser() &&
+        isValidPublicShare(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(shareId) && isVerifiedUser() &&
+        isValidPublicShare(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'authorName',
+          'title',
+          'subtitle',
+          'summary',
+          'language',
+          'genre',
+          'isPublic',
+          'contentBlocks',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(shareId) && isVerifiedUser() && existing().ownerId == request.auth.uid;
+    }
+  }
+}

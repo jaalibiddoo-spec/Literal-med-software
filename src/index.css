@@ -1,0 +1,82 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", "Noto Sans Ethiopic", "Nyala", "Abyssinica SIL", "Ebrima", system-ui, sans-serif;
+    --font-body: "DM Sans", "Noto Sans Ethiopic", "Nyala", "Abyssinica SIL", "Ebrima", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  body {
+    font-family: var(--font-body);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 20mm 16mm 20mm 24mm;
+}
+
+@page :left {
+  margin-left: 16mm;
+  margin-right: 24mm;
+}
+
+@page :right {
+  margin-left: 24mm;
+  margin-right: 16mm;
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .print-only-book {
+    display: block !important;
+  }
+  .print-only-book h1,
+  .print-only-book h2,
+  .print-only-book h3,
+  .print-only-book h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .print-only-book p,
+  .print-only-book blockquote {
+    orphans: 3;
+    widows: 3;
+  }
+  .print-page-break {
+    page-break-after: always;
+    break-after: page;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

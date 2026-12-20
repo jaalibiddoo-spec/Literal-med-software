@@ -1,0 +1,6 @@
+{
+  "name": "Qubee & Fidel Studio",
+  "description": "Local-only Afaan Oromoo, Amharic, and English Word document to audio and video converter for individual developer use without uploading or deploying.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
