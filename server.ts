@@ -1154,18 +1154,21 @@ async function startServer() {
       ...OAUTH_STATE_COOKIE_OPTS,
       maxAge: 10 * 60 * 1000,
     });
+    const isGitHubApp = /^Iv/i.test(clientId);
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: getRedirectUri('/auth/callback'),
-      response_type: 'code',
-      scope: 'repo read:user',
       state,
     });
+    if (!isGitHubApp) {
+      params.set('scope', 'repo read:user');
+    }
     res.json({ url: `https://github.com/login/oauth/authorize?${params.toString()}` });
   });
 
   app.get(['/auth/callback', '/auth/callback/'], async (req, res) => {
     const error = typeof req.query['error'] === 'string' ? req.query['error'] : undefined;
+    const errorDesc = typeof req.query['error_description'] === 'string' ? req.query['error_description'] : undefined;
     const code = typeof req.query['code'] === 'string' ? req.query['code'] : undefined;
     const state = typeof req.query['state'] === 'string' ? req.query['state'] : undefined;
     const stateNonce = req.cookies?.[STATE_COOKIE_NAME] as string | undefined;
@@ -1176,7 +1179,12 @@ async function startServer() {
       res
         .status(400)
         .type('html')
-        .send(renderOAuthCallbackHtml(false, error || 'Invalid or expired OAuth state.'));
+        .send(
+          renderOAuthCallbackHtml(
+            false,
+            errorDesc || error || 'Invalid or expired OAuth state.'
+          )
+        );
       return;
     }
 
@@ -1194,9 +1202,13 @@ async function startServer() {
           redirect_uri: getRedirectUri('/auth/callback'),
         }),
       });
-      const tokenData = (await tokenResp.json()) as { access_token?: string; error?: string };
+      const tokenData = (await tokenResp.json()) as {
+        access_token?: string;
+        error?: string;
+        error_description?: string;
+      };
       if (!tokenResp.ok || !tokenData.access_token) {
-        throw new Error(tokenData.error || 'Token exchange failed');
+        throw new Error(tokenData.error_description || tokenData.error || 'Token exchange failed');
       }
 
       const userResp = await fetch('https://api.github.com/user', {
@@ -1229,10 +1241,14 @@ async function startServer() {
       res.type('html').send(renderOAuthCallbackHtml(true));
     } catch (err) {
       console.error('GitHub OAuth callback error:', err);
+      const safeErr =
+        err instanceof Error && err.message
+          ? `GitHub sign-in failed: ${err.message.slice(0, 140)}`
+          : 'GitHub sign-in failed during token exchange.';
       res
         .status(500)
         .type('html')
-        .send(renderOAuthCallbackHtml(false, 'GitHub sign-in failed during token exchange.'));
+        .send(renderOAuthCallbackHtml(false, safeErr));
     }
   });
 
@@ -1568,8 +1584,9 @@ async function startServer() {
       const branch = repoJson.default_branch || 'main';
       const repoUrl = repoJson.html_url || `https://github.com/${fullName}`;
 
-      // Fetch current HEAD ref (with brief retry for newly auto-initialized repos)
+      // Fetch current HEAD ref (bootstrapping completely empty repos via Contents API if 409/404)
       let headSha = '';
+      let sawEmptyRepo = false;
       for (let attempt = 0; attempt < 4; attempt++) {
         const refResp = await fetch(
           `https://api.github.com/repos/${fullName}/git/ref/heads/${encodeURIComponent(branch)}`,
@@ -1579,8 +1596,36 @@ async function startServer() {
           const refData = (await refResp.json()) as { object?: { sha?: string } };
           headSha = refData.object?.sha || '';
           if (headSha) break;
+        } else if (refResp.status === 401) {
+          res.status(401).json({ ok: false, error: 'GitHub session expired. Please reconnect your GitHub account.' });
+          return;
+        } else if (refResp.status === 409) {
+          sawEmptyRepo = true;
+          break;
         }
         await new Promise((r) => setTimeout(r, 700));
+      }
+      if (!headSha && (sawEmptyRepo || repoResp.ok)) {
+        const initContent = Buffer.from(
+          '# Qubee & Fidel Studio\n\nBootstrapped by Code & Deploy Studio.\n',
+          'utf8'
+        ).toString('base64');
+        const initResp = await fetch(
+          `https://api.github.com/repos/${fullName}/contents/README.md`,
+          {
+            method: 'PUT',
+            headers: ghHeaders,
+            body: JSON.stringify({
+              message: 'Initialize repository',
+              content: initContent,
+              branch,
+            }),
+          }
+        );
+        if (initResp.ok) {
+          const initJson = (await initResp.json()) as { commit?: { sha?: string } };
+          headSha = initJson.commit?.sha || '';
+        }
       }
       if (!headSha) {
         throw new Error('Repository initialized but HEAD ref is not ready yet. Please click Push again in a moment.');
