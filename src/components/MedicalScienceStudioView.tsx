@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Bookmark,
+  BookMarked,
   BookOpen,
   Calculator,
   Check,
@@ -9,6 +10,7 @@ import {
   Download,
   ExternalLink,
   FileSearch,
+  FileText,
   GraduationCap,
   Layers,
   Loader2,
@@ -31,11 +33,26 @@ import {
   type MedicalDiscipline,
   type MedicalReadingItem,
 } from '../data/medicalStudioData';
+import {
+  getCourseById,
+  getCoursesByDiscipline,
+} from '../data/medicalCurriculumBooks';
+import type { LastOpenedSession } from '../data/medicalCurriculumTypes';
+import { loadCurriculumPrefs } from '../utils/curriculumReadingStore';
+import {
+  CurriculumReaderPanel,
+  type CurriculumLaunchTarget,
+} from './CurriculumReaderPanel';
+import {
+  buildClinicalGuidesPdfBlob,
+  buildReadingLibraryPdfBlob,
+} from '../utils/curriculumPdf';
 import { MedicalToolsPanel } from './MedicalToolsPanel';
 import { LabInterpreterPanel } from './LabInterpreterPanel';
 
 type MedStudioSection =
   | 'courses'
+  | 'curriculum'
   | 'lab-interpreter'
   | 'reading'
   | 'updates'
@@ -253,8 +270,32 @@ function triggerDownload(content: string, fileName: string, mimeType: string) {
 
 export function MedicalScienceStudioView() {
   const [state, setState] = useState<MedStudioState>(loadMedStudioState);
-  const [section, setSection] = useState<MedStudioSection>('courses');
+  const [lastReadSession, setLastReadSession] = useState<LastOpenedSession | null>(() => {
+    try {
+      return loadCurriculumPrefs().lastOpened;
+    } catch {
+      return null;
+    }
+  });
+  const [section, setSection] = useState<MedStudioSection>(() => {
+    try {
+      const prefs = loadCurriculumPrefs();
+      if (prefs.autoOpenLast && prefs.lastOpened) return 'curriculum';
+    } catch {
+      // fallback to courses
+    }
+    return 'courses';
+  });
+  const [launchTarget, setLaunchTarget] = useState<CurriculumLaunchTarget | null>(null);
   const [workspaceTab, setWorkspaceTab] = useState<MedWorkspaceTab>('notes');
+
+  const openCurriculum = useCallback(
+    (opts: Omit<CurriculumLaunchTarget, 'nonce'>) => {
+      setLaunchTarget({ ...opts, nonce: Date.now() + Math.random() });
+      setSection('curriculum');
+    },
+    []
+  );
 
   // Courses UI
   const [selectedTrackId, setSelectedTrackId] = useState<string>(MEDICAL_COURSE_TRACKS[0].id);
@@ -270,6 +311,18 @@ export function MedicalScienceStudioView() {
   const [customReadCat, setCustomReadCat] = useState<MedicalReadingItem['category']>('Guidelines');
   const [customReadNotes, setCustomReadNotes] = useState('');
   const [readingError, setReadingError] = useState<string | null>(null);
+  const [guidePdfBusy, setGuidePdfBusy] = useState(false);
+
+  const downloadBlobFile = useCallback((blob: Blob, fileName: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }, []);
 
   // Live PubMed Updates UI
   const [pubmedTopic, setPubmedTopic] = useState<PubMedTopic>('breakthroughs');
@@ -699,11 +752,83 @@ export function MedicalScienceStudioView() {
         </div>
       )}
 
+      {/* Continue Reading Banner */}
+      {lastReadSession && section !== 'curriculum' && (() => {
+        const lastCourse = getCourseById(lastReadSession.courseId);
+        const lastBook = lastCourse?.alternativeBooks.find(
+          (b) => b.id === lastReadSession.bookId
+        );
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-gradient-to-r from-teal-50/90 via-white to-amber-50/70 px-4 py-3 dark:border-teal-800/70 dark:from-teal-950/40 dark:via-slate-900 dark:to-amber-950/20">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                <BookMarked className="h-3.5 w-3.5" />
+                <span>Continue Reading · {lastReadSession.discipline}</span>
+                {lastReadSession.kind === 'master-pdf' && (
+                  <span className="text-amber-700 dark:text-amber-400">· All 5 Disciplines Master PDF</span>
+                )}
+                {lastReadSession.kind === 'discipline-pdf' && (
+                  <span className="text-amber-700 dark:text-amber-400">· Full Volume PDF</span>
+                )}
+                {lastReadSession.kind === 'uploaded-pdf' && (
+                  <span className="text-amber-700 dark:text-amber-400">· Uploaded PDF</span>
+                )}
+              </div>
+              <div className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                {lastCourse
+                  ? `${lastCourse.code}: ${lastCourse.title}`
+                  : `${lastReadSession.discipline} Curriculum`}
+              </div>
+              <div className="truncate text-[11px] text-slate-600 dark:text-slate-300">
+                {lastBook
+                  ? `${lastBook.title} (${lastBook.style})`
+                  : lastCourse?.chapters[lastReadSession.chapterIndex]?.title
+                    ? `Chapter ${lastReadSession.chapterIndex + 1}: ${lastCourse.chapters[lastReadSession.chapterIndex].title}`
+                    : `Resume in ${lastReadSession.viewMode === 'pdf' ? 'PDF Reader' : 'Studio Reader'}`}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  openCurriculum({
+                    discipline: lastReadSession.discipline,
+                    courseId: lastReadSession.courseId,
+                    viewMode: 'studio',
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-teal-600"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Continue Reading</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  openCurriculum({
+                    discipline: lastReadSession.discipline,
+                    courseId: lastReadSession.courseId,
+                    viewMode: 'pdf',
+                    compileMasterAll: lastReadSession.kind === 'master-pdf',
+                    compileFullDiscipline: lastReadSession.kind === 'discipline-pdf',
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition hover:border-amber-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span>Open PDF</span>
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Primary Section Switcher */}
       <nav className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
         {(
           [
             ['courses', 'Courses (5 Disciplines)', GraduationCap],
+            ['curriculum', 'Curriculum Books & PDF', BookMarked],
             ['lab-interpreter', 'Lab Interpreter (PDF)', FileSearch],
             ['reading', 'Reading & Guidelines', BookOpen],
             ['updates', 'Updates & Breakthroughs', Newspaper],
@@ -798,6 +923,98 @@ export function MedicalScienceStudioView() {
                 ))}
               </div>
             </div>
+
+            {/* Integrated Required Curriculum Courses, Textbooks & PDFs */}
+            {(() => {
+              const discCourses = getCoursesByDiscipline(activeTrack.discipline);
+              if (discCourses.length === 0) return null;
+              return (
+                <div className="space-y-3 rounded-xl border border-teal-200/80 bg-teal-50/40 p-4 dark:border-teal-900/60 dark:bg-teal-950/20">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-teal-800 dark:text-teal-300">
+                        Required {activeTrack.discipline} Courses, Books &amp; Detailed PDFs (
+                        {discCourses.length})
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-400">
+                        Read every required course continuously in-studio, switch alternative
+                        books per subject, or compile detailed PDF textbooks.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openCurriculum({
+                          discipline: activeTrack.discipline,
+                          courseId: discCourses[0].id,
+                          viewMode: 'pdf',
+                          compileFullDiscipline: true,
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-amber-300 transition hover:bg-slate-800 dark:bg-amber-500 dark:text-slate-950 dark:hover:bg-amber-400"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Full {activeTrack.discipline} Textbook PDF</span>
+                    </button>
+                  </div>
+                  <div className="grid gap-2.5 md:grid-cols-2">
+                    {discCourses.map((course) => (
+                      <div
+                        key={course.id}
+                        className="flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                            <span className="text-teal-700 dark:text-teal-400">
+                              {course.code} · {course.stage}
+                            </span>
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {course.chapters.length} ch · {course.alternativeBooks.length} books
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-xs font-bold text-slate-900 dark:text-white">
+                            {course.title}
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-[11px] text-slate-600 dark:text-slate-400">
+                            {course.overview}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openCurriculum({
+                                discipline: activeTrack.discipline,
+                                courseId: course.id,
+                                viewMode: 'studio',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-teal-600"
+                          >
+                            <BookOpen className="h-3 w-3" />
+                            <span>Read Book</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openCurriculum({
+                                discipline: activeTrack.discipline,
+                                courseId: course.id,
+                                viewMode: 'pdf',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-amber-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                          >
+                            <FileText className="h-3 w-3" />
+                            <span>Open PDF</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="space-y-2.5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -918,13 +1135,73 @@ export function MedicalScienceStudioView() {
       {section === 'reading' && (
         <div className="space-y-6">
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 space-y-4">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Built-In Clinical Quick Guides (Offline Reference)
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                High-yield summaries across Medicine, Pharmacy, Laboratory, Midwifery, and Radiology.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Built-In Clinical Quick Guides (Offline Reference)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  High-yield summaries across Medicine, Pharmacy, Laboratory, Midwifery, and Radiology.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={guidePdfBusy}
+                  onClick={async () => {
+                    setGuidePdfBusy(true);
+                    try {
+                      const built = await buildClinicalGuidesPdfBlob(
+                        [activeGuide],
+                        activeGuide.title,
+                        `guide-${activeGuide.discipline}-${activeGuide.title}`
+                      );
+                      downloadBlobFile(built.blob, built.fileName);
+                    } catch (err) {
+                      setBackupNotice({
+                        type: 'error',
+                        text: err instanceof Error ? err.message : 'Could not export guide PDF.',
+                      });
+                    } finally {
+                      setGuidePdfBusy(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-800 hover:border-teal-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  <span>This Guide PDF</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={guidePdfBusy}
+                  onClick={async () => {
+                    setGuidePdfBusy(true);
+                    try {
+                      const built = await buildClinicalGuidesPdfBlob(
+                        MEDICAL_BUILTIN_GUIDES,
+                        'All Clinical Quick Guides (Offline Volume)',
+                        'all-medical-clinical-quick-guides'
+                      );
+                      downloadBlobFile(built.blob, built.fileName);
+                    } catch (err) {
+                      setBackupNotice({
+                        type: 'error',
+                        text: err instanceof Error ? err.message : 'Could not export all guides PDF.',
+                      });
+                    } finally {
+                      setGuidePdfBusy(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-amber-300 hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-500 dark:text-slate-950"
+                >
+                  {guidePdfBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  <span>All Guides PDF</span>
+                </button>
+              </div>
             </div>
             <div className="flex flex-wrap gap-2">
               {MEDICAL_BUILTIN_GUIDES.map((g) => (
@@ -991,6 +1268,28 @@ export function MedicalScienceStudioView() {
                   Track reading progress, bookmark essential portals, and save your own references.
                 </p>
               </div>
+              <button
+                type="button"
+                disabled={guidePdfBusy || filteredReadings.length === 0}
+                onClick={async () => {
+                  setGuidePdfBusy(true);
+                  try {
+                    const built = await buildReadingLibraryPdfBlob(filteredReadings);
+                    downloadBlobFile(built.blob, built.fileName);
+                  } catch (err) {
+                    setBackupNotice({
+                      type: 'error',
+                      text: err instanceof Error ? err.message : 'Could not export reading library PDF.',
+                    });
+                  } finally {
+                    setGuidePdfBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-600 disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Download Library PDF ({filteredReadings.length})</span>
+              </button>
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
@@ -1786,6 +2085,15 @@ export function MedicalScienceStudioView() {
             </div>
           )}
         </div>
+      )}
+
+      {/* ── SECTION: CURRICULUM BOOKS & CONTINUOUS PDF READER ──────────────── */}
+      {section === 'curriculum' && (
+        <CurriculumReaderPanel
+          launchTarget={launchTarget}
+          onClearLaunchTarget={() => setLaunchTarget(null)}
+          onLastOpenedChange={setLastReadSession}
+        />
       )}
     </div>
   );

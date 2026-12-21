@@ -2157,6 +2157,183 @@ Strict accuracy & safety rules:
     }
   });
 
+  const COURSE_CHAPTER_SCHEMA = {
+    type: 'object',
+    properties: {
+      title: { type: 'string' },
+      readMinutes: { type: 'number' },
+      objectives: { type: 'array', items: { type: 'string' } },
+      sections: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            heading: { type: 'string' },
+            body: { type: 'string' },
+            bullets: { type: 'array', items: { type: 'string' } },
+            pearl: { type: 'string' },
+          },
+          required: ['heading', 'body'],
+        },
+      },
+      caseStudy: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          presentation: { type: 'string' },
+          reasoning: { type: 'string' },
+          takeaway: { type: 'string' },
+        },
+        required: ['title', 'presentation', 'reasoning', 'takeaway'],
+      },
+      reviewQuestions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            question: { type: 'string' },
+            answer: { type: 'string' },
+          },
+          required: ['question', 'answer'],
+        },
+      },
+    },
+    required: ['title', 'readMinutes', 'objectives', 'sections', 'caseStudy', 'reviewQuestions'],
+  };
+
+  app.post('/api/medical/generate-course-chapter', async (req, res) => {
+    const body = req.body as {
+      courseCode?: unknown;
+      courseTitle?: unknown;
+      discipline?: unknown;
+      topic?: unknown;
+      bookTitle?: unknown;
+      editionStyle?: unknown;
+      existingChapterTitles?: unknown;
+      chapterNumber?: unknown;
+    };
+
+    const courseTitle = typeof body?.courseTitle === 'string' ? body.courseTitle.trim().slice(0, 240) : '';
+    const discipline = typeof body?.discipline === 'string' ? body.discipline.trim().slice(0, 60) : '';
+    const topic = typeof body?.topic === 'string' ? body.topic.trim().slice(0, 500) : '';
+    const courseCode = typeof body?.courseCode === 'string' ? body.courseCode.trim().slice(0, 40) : '';
+    const bookTitle = typeof body?.bookTitle === 'string' ? body.bookTitle.trim().slice(0, 200) : 'Studio Textbook';
+    const editionStyle = typeof body?.editionStyle === 'string' ? body.editionStyle.trim().slice(0, 500) : 'Clear university textbook style';
+    const existingTitles = Array.isArray(body?.existingChapterTitles)
+      ? body.existingChapterTitles.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(-200)
+      : [];
+    const parsedNum = Number(body?.chapterNumber);
+    const chapterNumber = Number.isFinite(parsedNum) && parsedNum >= 1
+      ? Math.floor(parsedNum)
+      : existingTitles.length + 1;
+
+    if (!courseTitle || !discipline) {
+      res.status(400).json({ ok: false, error: 'Course title and discipline are required.' });
+      return;
+    }
+
+    let ai: GoogleGenAI;
+    try {
+      ai = getGeminiClient();
+    } catch (err) {
+      res.status(503).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'GEMINI_API_KEY is not configured in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const systemInstruction = `You are a senior university professor writing a detailed, evidence-based health-sciences textbook chapter for ${discipline} (${courseCode}: ${courseTitle}).
+Adopt the pedagogical voice of this chosen reading edition: "${bookTitle}" — ${editionStyle}.
+
+Quality & accuracy requirements:
+- Write 3 to 4 substantive, deeply explanatory sections (each body 110–180 words of clear, accurate university textbook prose with practical bullets and high-yield clinical/bench pearls).
+- Include 3 to 4 measurable learning objectives.
+- Include 1 realistic worked case study with clear clinical/laboratory reasoning and takeaway.
+- Include 3 self-assessment review questions with concise accurate answers.
+- Cite only real, established guidelines by name (WHO, NICE, CLSI, ESC/AHA, ADA, FIGO, ACR, Surviving Sepsis, etc.) — NEVER fabricate PMIDs, DOIs, or URLs.
+- Avoid duplicating existing chapters.`;
+
+    const promptText = [
+      `Write Chapter ${chapterNumber} for "${courseTitle}" (${discipline}).`,
+      topic ? `Specific requested chapter topic: ${topic}` : 'Choose the next essential required curriculum topic not yet covered below.',
+      existingTitles.length > 0 ? `Existing chapters to avoid repeating:\n- ${existingTitles.join('\n- ')}` : '',
+      'Return strictly valid JSON matching the schema.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        system_instruction: systemInstruction,
+        input: promptText,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: COURSE_CHAPTER_SCHEMA,
+        },
+        store: false,
+      });
+
+      const rawJson = interaction.output_text?.trim();
+      if (!rawJson) {
+        res.status(502).json({ ok: false, error: 'Model returned an empty chapter. Please try again.' });
+        return;
+      }
+
+      const cleanedJson = rawJson.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsed = JSON.parse(cleanedJson) as Record<string, unknown>;
+      const safeObjectives = Array.isArray(parsed.objectives)
+        ? parsed.objectives.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+        : [];
+      const safeSections = Array.isArray(parsed.sections)
+        ? parsed.sections.filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+        : [];
+      const safeQuestions = Array.isArray(parsed.reviewQuestions)
+        ? parsed.reviewQuestions.filter((q): q is Record<string, unknown> => Boolean(q && typeof q === 'object'))
+        : [];
+
+      if (safeSections.length === 0) {
+        res.status(502).json({ ok: false, error: 'Model returned an incomplete chapter. Please try again.' });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        chapter: {
+          ...parsed,
+          title: typeof parsed.title === 'string' && parsed.title.trim() ? parsed.title.trim() : `Chapter ${chapterNumber}`,
+          readMinutes: Math.max(5, Math.min(60, Number(parsed.readMinutes) || 12)),
+          objectives: safeObjectives,
+          sections: safeSections,
+          reviewQuestions: safeQuestions,
+          id: `gen_${Date.now().toString(36)}_${chapterNumber}`,
+          number: chapterNumber,
+          isGenerated: true,
+          bookEditionLabel: bookTitle,
+        },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Chapter generation failed.';
+      const status =
+        /429|RESOURCE_EXHAUSTED|quota/i.test(msg)
+          ? 429
+          : /403|PERMISSION_DENIED|API_KEY_INVALID|401/i.test(msg)
+            ? 403
+            : 502;
+      res.status(status).json({
+        ok: false,
+        error:
+          status === 429
+            ? 'API quota reached. Retry shortly or select a billing-enabled key in Settings > Secrets.'
+            : status === 403
+              ? 'Please check your API key in Settings > Secrets.'
+              : `Could not generate chapter: ${msg}`,
+      });
+    }
+  });
+
   app.get('/api/ai/quota-status', (_req, res) => {
     const activeKey = process.env.GEMINI_API_KEY ?? '';
     syncDailyQuotaDay(activeKey);
