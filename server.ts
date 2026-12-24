@@ -296,6 +296,28 @@ type DailyBookTrack =
   | 'oromo-classical'
   | 'multilingual-treatise';
 
+interface DailyAvoidBookSummary {
+  title: string;
+  genre?: string;
+  formatStyle?: string;
+  themesOrMotifs?: string;
+  synopsis?: string;
+  dateKey?: string;
+}
+
+interface DailyBookHistoryEntry {
+  dateKey: string;
+  bookId: string;
+  title: string;
+  track: DailyBookTrack;
+  language: string;
+  formatStyle?: string;
+  setting?: string;
+  synopsis?: string;
+  seedId?: string;
+  createdAtIso: string;
+}
+
 interface DailyBookConfigRecord {
   configVersion?: number;
   enabled: boolean;
@@ -310,20 +332,14 @@ interface DailyBookConfigRecord {
   lastBookTitle?: string;
   lastGeneratedAtIso?: string;
   lastError?: string | null;
-  history: Array<{
-    dateKey: string;
-    bookId: string;
-    title: string;
-    track: DailyBookTrack;
-    language: string;
-    createdAtIso: string;
-  }>;
+  history: DailyBookHistoryEntry[];
+  knownLibraryBooks?: DailyAvoidBookSummary[];
 }
 
 interface DailyBookSeedBlueprint {
   seedId: string;
   track: Exclude<DailyBookTrack, 'alternating' | 'multilingual-treatise'>;
-  language: 'om';
+  language: string;
   genre: string;
   formatStyle: string;
   literaryRegister: string;
@@ -333,6 +349,21 @@ interface DailyBookSeedBlueprint {
   themesOrMotifs: string;
   charactersOrSetting: string;
   titleOrStory: string;
+  preferredBookTitle?: string;
+  preferredSubtitle?: string;
+}
+
+interface DailyCreativeLens {
+  lensId: string;
+  track: Exclude<DailyBookTrack, 'alternating' | 'multilingual-treatise'>;
+  genre: string;
+  angleTitle: string;
+  settingCue: string;
+  themeSeeds: string;
+  preferredFormats: string[];
+  preferredRegisters: string[];
+  preferredTones: string[];
+  personalDevMode: boolean;
 }
 
 const DAILY_BOOK_STORE_PATH = path.join(os.tmpdir(), 'qubee-fidel-daily-books.json');
@@ -445,6 +476,374 @@ const CURATED_DAILY_BLUEPRINTS: DailyBookSeedBlueprint[] = [
   },
 ];
 
+const DAILY_CREATIVE_LENSES: DailyCreativeLens[] = [
+  // Personal Development & Interdisciplinary Mastery (12 distinct domains)
+  {
+    lensId: 'pd-decision-uncertainty',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Decision Science Under Uncertainty & Probabilistic Judgment',
+    settingCue: 'Everyday high-stakes choices, entrepreneurship, public service, and family crossroads',
+    themeSeeds: 'Bayesian updating, reversibility vs. irreversibility, base rates, pre-mortems, calibration, epistemic humility',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Clear Academic'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-attention-deep-work',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Attention Ecology, Deep Mastery & Intellectual Craftsmanship',
+    settingCue: 'Modern digital distraction, classrooms, research studios, and creative workshops',
+    themeSeeds: 'Cognitive load, deliberate practice, flow states, slow reading, solitude vs. hyper-connectivity, compounding skill',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Clear Academic'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-emotional-resilience',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Emotional Architecture, Grief, Adversity & Inner Equanimity',
+    settingCue: 'Personal setbacks, cross-generational expectations, migration transitions, and rebuilding trust',
+    themeSeeds: 'Affect labeling, cognitive reappraisal, attachment patterns, Stoic dichotomy of control, post-traumatic growth',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Warm & Reflective'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-systems-institutions',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Systems Thinking, Social Incentives & Institutional Wisdom',
+    settingCue: 'Cooperatives, civic organizations, municipal governance, schools, and growing enterprises',
+    themeSeeds: 'Feedback loops, Goodhart’s law, tragedy of the commons, Ostrom polycentric governance, Gadaa accountability',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Clear Academic'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-behavioral-economics',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Behavioral Economics, Resource Stewardship & Long-Term Wealth',
+    settingCue: 'Household budgeting, agricultural markets, savings circles (Equb), and capital building',
+    themeSeeds: 'Time preference, hyperbolic discounting, opportunity cost, risk asymmetry, comparative advantage, productive assets',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Clear Academic'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-ethics-civic-courage',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Moral Philosophy, Safuu & Principled Civic Courage',
+    settingCue: 'Ethical dilemmas in professions, community arbitration, media integrity, and leadership under pressure',
+    themeSeeds: 'Virtue ethics, veil of ignorance, moral courage, Safuu balance, reciprocity, resisting tribal conformity',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Dignified & Philosophical'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-learning-memory',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Meta-Learning, Memory Architecture & Lifelong Intellectual Renewal',
+    settingCue: 'Self-directed study, multilingual fluency, scientific curiosity, and teaching others',
+    themeSeeds: 'Retrieval practice, spaced repetition, mental models, schema building, Feynman distillation, intellectual curiosity',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Clear Academic'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-mediation-trust',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Persuasion, Conflict Mediation & High-Trust Communication',
+    settingCue: 'Family dialogues, cross-cultural negotiations, Jaarsummaa reconciliation, and team alignment',
+    themeSeeds: 'Steelmanning, nonviolent inquiry, game theory of trust, iterated cooperation, rhetorical clarity, status awareness',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Calm & Authoritative'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-energy-habits',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Biological Rhythm, Habit Design & Sustainable Human Vitality',
+    settingCue: 'Daily routines, rest, endurance during demanding seasons, and long-horizon productivity',
+    themeSeeds: 'Circadian alignment, friction engineering, keystone habits, willpower limits, recovery science, identity-based change',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Grounded & Practical'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-creativity-taste',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Originality, Creative Synthesis & Aesthetic Judgment',
+    settingCue: 'Storytelling, engineering design, architecture, music, and cultural innovation',
+    themeSeeds: 'Combinatorial creativity, constraint-driven invention, iterative prototyping, signal vs. noise, cultural synthesis',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Inventive & Lucid'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-identity-meaning',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Purpose, Generational Legacy & Meaningful Self-Authorship',
+    settingCue: 'Mid-life pivots, youth mentorship, diaspora identity, and building work that outlasts applause',
+    themeSeeds: 'Eudaimonia, self-determination theory, status vs. craft, mortality awareness, stewardship, narrative identity',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Poetic & Philosophical'],
+    personalDevMode: true,
+  },
+  {
+    lensId: 'pd-technology-wisdom',
+    track: 'personal-dev',
+    genre: 'Personal Development & Interdisciplinary Mastery',
+    angleTitle: 'Human Judgment & Agency in an Age of Intelligent Machines',
+    settingCue: 'Contemporary work, education, information verification, and community resilience',
+    themeSeeds: 'Media literacy, epistemic traps, automation economics, human comparative advantage, ethical stewardship of tools',
+    preferredFormats: ['exemplary-treatise'],
+    preferredRegisters: ['scholarly-synthesis'],
+    preferredTones: ['Sharp & Contemporary'],
+    personalDevMode: true,
+  },
+
+  // Oromo Love & Romance Fiction (10 distinct settings, professions, formats)
+  {
+    lensId: 'love-rift-lake-ferry',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'A Rift Valley Lake Cartographer & Night Ferry Captain',
+    settingCue: 'Lake Ziway / Dambal & Batu dawn waters, mist islands, wooden ferry landings',
+    themeSeeds: 'Silent devotion, mapping hidden shores, patience across storm seasons, choosing home vs. horizon',
+    preferredFormats: ['novel-acts', 'epistolary-chronicle'],
+    preferredRegisters: ['poetic-symbolic'],
+    preferredTones: ['Lyrical & Tender'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'love-dire-dawa-railway',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'An Archivist of Lost Train Songs & a Violin Restorer',
+    settingCue: 'Dire Dawa historic station district, warm bougainvillea courtyards, evening rail yards',
+    themeSeeds: 'Second-chance love, memory preserved in melody, family pride vs. forgiveness, letters left on trains',
+    preferredFormats: ['epistolary-chronicle', 'novel-acts'],
+    preferredRegisters: ['classical-literary'],
+    preferredTones: ['Nostalgic & Intimate'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'love-harar-spice-rain',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'A Young Coffee Roaster & a Visiting Rain-Harvest Engineer',
+    settingCue: 'Eastern highlands near Harar & Babile, terraced hillsides, evening coffee ceremonies',
+    themeSeeds: 'Craftsmanship, quiet respect, cultural bridge-building, longing during drought and monsoon return',
+    preferredFormats: ['novel-acts', 'epistolary-chronicle'],
+    preferredRegisters: ['modern-contemporary'],
+    preferredTones: ['Warm & Sensuous'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'love-arsi-wheat-skies',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'A Rural Schoolteacher & a Highland Meteorologist',
+    settingCue: 'Golden Arsi plateaus, Asalla ridges, chalk dust classrooms, sweeping windbreak farms',
+    themeSeeds: 'Unspoken admiration, building a future together, honest ambition, humor amid rural winter rains',
+    preferredFormats: ['novel-acts'],
+    preferredRegisters: ['modern-contemporary'],
+    preferredTones: ['Hopeful & Grounded'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'love-wollega-gold-weaver',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'A Textile Weaver’s Daughter & a Returning Historian',
+    settingCue: 'Naqamtee and western green hills, loom workshops, lantern-lit river crossings',
+    themeSeeds: 'Heirloom vows, reconciling old family feuds, courage to speak truth, weaving two lives',
+    preferredFormats: ['novel-acts', 'griot-oral-epic'],
+    preferredRegisters: ['poetic-symbolic'],
+    preferredTones: ['Poetic & Reflective'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'love-bale-starlight',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'A Highland Radio Host & a Wildlife Ranger Under Starry Ridges',
+    settingCue: 'Sanetti plateau mist nights, remote radio relay station, juniper valleys',
+    themeSeeds: 'Voice before sight, longing across distance, protective courage, gentle discovery',
+    preferredFormats: ['epistolary-chronicle', 'novel-acts'],
+    preferredRegisters: ['poetic-symbolic'],
+    preferredTones: ['Atmospheric & Deeply Romantic'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'love-finfinnee-bookshop',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'A Rare Book Restorer & a Documentary Photographer in the City',
+    settingCue: 'Rainy Finfinnee bookshops, jazz cafés, morning commuter avenues, sunlit library stairs',
+    themeSeeds: 'Serendipity, annotated margins, vulnerability of modern love, balancing art and belonging',
+    preferredFormats: ['epistolary-chronicle', 'novel-acts'],
+    preferredRegisters: ['modern-contemporary'],
+    preferredTones: ['Witty & Heartfelt'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'love-borena-well-songs',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'A Singing-Well Water Keeper & a Mobile Clinic Midwife',
+    settingCue: 'Southern Borena acacia plains, ancient stone wells, starlit cattle camps',
+    themeSeeds: 'Shared service, devotion shaped by hardship, ancestral blessing, rhythmic song promises',
+    preferredFormats: ['griot-oral-epic', 'novel-acts'],
+    preferredRegisters: ['folklore-proverbial'],
+    preferredTones: ['Dignified & Tender'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'love-amarti-bridge',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'A Civil Bridge Designer & a Cooperative Beekeeper',
+    settingCue: 'Highland canyon river crossing, terraced acacia apiaries, amber honey markets',
+    themeSeeds: 'Crossing old divides, slow trust, patience like raw honey, protecting beauty while building progress',
+    preferredFormats: ['novel-acts'],
+    preferredRegisters: ['classical-literary'],
+    preferredTones: ['Warm & Reflective'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'love-bishoftu-seasons',
+    track: 'oromo-love',
+    genre: 'Love & Romance Fiction (Jaalala)',
+    angleTitle: 'Two Childhood Neighbors Reunited Over an Old Orchard',
+    settingCue: 'Crater-lake morning walkways, Bishoftu fig trees, seasonal autumn Irreecha lanterns',
+    themeSeeds: 'Time transforming affection, forgiving youthful misunderstandings, quiet maturity, lasting joy',
+    preferredFormats: ['novel-acts', 'epistolary-chronicle'],
+    preferredRegisters: ['classical-literary'],
+    preferredTones: ['Tender & Celebratory'],
+    personalDevMode: false,
+  },
+
+  // Oromo Classical & Cultural Epic (8 distinct eras, traditions, conflicts)
+  {
+    lensId: 'epic-caravan-salt-road',
+    track: 'oromo-classical',
+    genre: 'Historical & Cultural Epic',
+    angleTitle: 'The Salt & Amber Caravan That Held Peace Between Rival Valleys',
+    settingCue: '19th-century highland trade passes, night campfires, cliffside lookout posts',
+    themeSeeds: 'Honor of safe passage, clever diplomacy, loyalty among merchants, price of greed vs. generosity',
+    preferredFormats: ['griot-oral-epic', 'novel-acts'],
+    preferredRegisters: ['folklore-proverbial'],
+    preferredTones: ['Grand & Mythic'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'epic-gadaa-assembly',
+    track: 'oromo-classical',
+    genre: 'Historical & Cultural Epic',
+    angleTitle: 'A Crucial Constitutional Debate Beneath the Sacred Sycamore Assembly',
+    settingCue: 'Historic Chaffee assembly grounds, dawn trumpets, councils of elders and youth leaders',
+    themeSeeds: 'Justice over power, generational handover, truth-speaking under oath, civic harmony',
+    preferredFormats: ['novel-acts', 'griot-oral-epic'],
+    preferredRegisters: ['classical-literary'],
+    preferredTones: ['Stately & Dramatic'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'epic-urjii-star-keepers',
+    track: 'oromo-classical',
+    genre: 'Historical & Cultural Epic',
+    angleTitle: 'Apprentice Star-Scholars Reading the Highland Sky Calendar',
+    settingCue: 'Ancient stone hilltops, lunar observation vigils, seasonal rain-reckoning festivals',
+    themeSeeds: 'Cosmic rhythm, discipline of observation, humility before nature, passing fragile knowledge',
+    preferredFormats: ['griot-oral-epic', 'epistolary-chronicle'],
+    preferredRegisters: ['poetic-symbolic'],
+    preferredTones: ['Wonder-filled & Classical'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'epic-healers-drought-year',
+    track: 'oromo-classical',
+    genre: 'Historical & Cultural Epic',
+    angleTitle: 'Mountain Herb-Healers Journeying Through a Three-Season Drought',
+    settingCue: 'Hidden juniper ravines, village springs, healing courtyards under copper skies',
+    themeSeeds: 'Compassion in scarcity, empirical observation vs. superstition, sacrifice for strangers',
+    preferredFormats: ['novel-acts', 'griot-oral-epic'],
+    preferredRegisters: ['classical-literary'],
+    preferredTones: ['Resilient & Stirring'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'epic-river-bridge-pact',
+    track: 'oromo-classical',
+    genre: 'Historical & Cultural Epic',
+    angleTitle: 'Two Divided River Clans Forced to Build One Flood-Season Crossing',
+    settingCue: 'Swollen gorge rapids, timber scaffolds, elder council tents on opposite banks',
+    themeSeeds: 'Reconciliation (Araara), shared labor melting old hatred, courageous mediators',
+    preferredFormats: ['novel-acts'],
+    preferredRegisters: ['folklore-proverbial'],
+    preferredTones: ['Dramatic & Moving'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'epic-song-keepers-journey',
+    track: 'oromo-classical',
+    genre: 'Historical & Cultural Epic',
+    angleTitle: 'A Wandering Geerarsaa Poet Carrying Memory Across Seven Provinces',
+    settingCue: 'Market squares, harvest feasts, dusty mountain trails, winter hearth circles',
+    themeSeeds: 'Power of oral memory, humor healing sorrow, truth told through verse, enduring dignity',
+    preferredFormats: ['griot-oral-epic', 'epistolary-chronicle'],
+    preferredRegisters: ['poetic-symbolic'],
+    preferredTones: ['Musical & Evocative'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'epic-peace-envoy',
+    track: 'oromo-classical',
+    genre: 'Historical & Cultural Epic',
+    angleTitle: 'A Young Envoy Carrying the Siqqee Peace Staff Into a Taut Valley',
+    settingCue: 'Dawn borderlands, silent pasture ridges, negotiation firelight',
+    themeSeeds: 'Unarmed moral authority, listening before judging, preventing senseless bloodshed, legacy of peace',
+    preferredFormats: ['novel-acts', 'griot-oral-epic'],
+    preferredRegisters: ['classical-literary'],
+    preferredTones: ['Noble & Tense'],
+    personalDevMode: false,
+  },
+  {
+    lensId: 'epic-blacksmith-weaver-guild',
+    track: 'oromo-classical',
+    genre: 'Historical & Cultural Epic',
+    angleTitle: 'Chronicle of the Highland Artisans Whose Tools Transformed a Valley',
+    settingCue: 'Bellows-lit iron forges, cotton dye vats, bustling seasonal trade fairs',
+    themeSeeds: 'Dignity of craft, envy vs. mentorship, innovation honoring tradition, community prosperity',
+    preferredFormats: ['epistolary-chronicle', 'novel-acts'],
+    preferredRegisters: ['folklore-proverbial'],
+    preferredTones: ['Vivid & Celebratory'],
+    personalDevMode: false,
+  },
+];
+
 interface DailyBookDraftCheckpoint {
   dateKey: string;
   blueprintSeedId: string;
@@ -470,6 +869,8 @@ interface DailyBookDraftCheckpoint {
   plannedPagesSoFar: number;
   volumeNumber: number;
   updatedAtIso: string;
+  // Server-local concept metadata for seamless resume without altering Firestore schema
+  conceptSpec?: DailyBookSeedBlueprint;
 }
 
 interface PersistedDailyStore {
@@ -649,7 +1050,10 @@ function loadDailyBookStore(): PersistedDailyStore {
           ? 'gemini-3.5-flash-lite'
           : (rawCfg.preferredModel ?? 'gemini-3.5-flash-lite'),
         quotaMode: needsMigration ? 'max-daily' : (rawCfg.quotaMode ?? 'max-daily'),
-        history: Array.isArray(rawCfg.history) ? rawCfg.history.slice(0, 30) : [],
+        history: Array.isArray(rawCfg.history) ? rawCfg.history.slice(0, 120) : [],
+        knownLibraryBooks: Array.isArray(rawCfg.knownLibraryBooks)
+          ? rawCfg.knownLibraryBooks.slice(0, 120)
+          : [],
       };
 
       const booksByDate: Record<string, Record<string, unknown>> = {};
@@ -737,29 +1141,304 @@ function saveDailyBookStore(): void {
   }
 }
 
-function selectDailySeedForDate(
+const DAILY_TITLE_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'into', 'over', 'under', 'that', 'this', 'your', 'our',
+  'of', 'in', 'on', 'to', 'at', 'by', 'as', 'an', 'a', 'or', 'is', 'are',
+  'fi', 'kan', 'tti', 'irra', 'irraa', 'keessa', 'keessaa', 'gidduu', 'wala', 'akka', 'waan',
+  'kitaaba', 'asoosama', 'seenaa', 'qorannoo', 'dhuunfaa', 'guddina', 'ogummaa', 'jireenyaa',
+  'jireenya', 'jaalala', 'jaalalaa', 'dhugaa', 'bal', 'gadi', 'fageenyaa', 'dheeraa', 'guyyaa',
+  'boqonnaa', 'kutaa',
+]);
+
+function normalizeDailyTitleKey(raw: string): string {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’'`"“”]/g, '')
+    .replace(/[^a-z0-9\u1200-\u137f\s]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractDailyTitleTokens(raw: string): string[] {
+  const base = normalizeDailyTitleKey(raw.split(':')[0] || raw);
+  return Array.from(
+    new Set(
+      base
+        .split(' ')
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 3 && !DAILY_TITLE_STOP_WORDS.has(t))
+    )
+  );
+}
+
+function areDailyTitlesTooSimilar(candidate: string, existing: string): boolean {
+  const candFull = normalizeDailyTitleKey(candidate);
+  const exFull = normalizeDailyTitleKey(existing);
+  if (!candFull || !exFull) return false;
+  if (candFull === exFull) return true;
+
+  const candLead = normalizeDailyTitleKey(candidate.split(':')[0] || candidate);
+  const exLead = normalizeDailyTitleKey(existing.split(':')[0] || existing);
+  if (candLead && exLead && (candLead === exLead || (candLead.length >= 8 && exLead.includes(candLead)) || (exLead.length >= 8 && candLead.includes(exLead)))) {
+    return true;
+  }
+
+  const candTokens = extractDailyTitleTokens(candidate);
+  const exTokens = extractDailyTitleTokens(existing);
+  if (candTokens.length === 0 || exTokens.length === 0) return false;
+
+  const exSet = new Set(exTokens);
+  let overlap = 0;
+  for (const tok of candTokens) {
+    if (exSet.has(tok)) overlap += 1;
+  }
+  const minLen = Math.min(candTokens.length, exTokens.length);
+  const union = new Set([...candTokens, ...exTokens]).size;
+  const jaccard = union > 0 ? overlap / union : 0;
+  if (overlap >= 2 && (overlap / minLen >= 0.66 || jaccard >= 0.5)) {
+    return true;
+  }
+  if (minLen === 1 && overlap === 1 && candTokens[0].length >= 6) {
+    return true;
+  }
+  return false;
+}
+
+function sanitizeDailyBookTitleAndSubtitle(
+  rawTitle: string,
+  rawSubtitle: string
+): { title: string; subtitle: string } {
+  let cleanTitle = String(rawTitle || '')
+    .replace(/^["“”'`]+|["“”'`]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  let cleanSubtitle = String(rawSubtitle || '')
+    .replace(/^["“”'`]+|["“”'`]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // If the AI stuffed a long tagline after ":" or " — ", split it neatly into subtitle
+  const colonIdx = cleanTitle.indexOf(':');
+  if (colonIdx > 3 && (cleanTitle.length > 52 || cleanTitle.split(/\s+/).length > 7)) {
+    const lead = cleanTitle.slice(0, colonIdx).trim();
+    const rest = cleanTitle.slice(colonIdx + 1).trim();
+    if (lead.length >= 4 && rest.length >= 4) {
+      cleanTitle = lead;
+      if (!cleanSubtitle) {
+        cleanSubtitle = rest;
+      } else if (!cleanSubtitle.toLowerCase().includes(rest.toLowerCase().slice(0, 20))) {
+        cleanSubtitle = `${rest} — ${cleanSubtitle}`;
+      }
+    }
+  }
+
+  const dashParts = cleanTitle.split(/\s+[—–-]\s+/);
+  if (dashParts.length >= 2 && cleanTitle.length > 56) {
+    const lead = dashParts[0].trim();
+    const rest = dashParts.slice(1).join(' — ').trim();
+    if (lead.length >= 4 && rest.length >= 4) {
+      cleanTitle = lead;
+      if (!cleanSubtitle) cleanSubtitle = rest;
+    }
+  }
+
+  return {
+    title: cleanTitle.slice(0, 90),
+    subtitle: cleanSubtitle.slice(0, 240),
+  };
+}
+
+function sanitizeAvoidBooksList(raw: unknown): DailyAvoidBookSummary[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DailyAvoidBookSummary[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const title = String(obj.title ?? '').trim().slice(0, 160);
+    if (!title) continue;
+    const key = normalizeDailyTitleKey(title);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      title,
+      genre: typeof obj.genre === 'string' ? obj.genre.trim().slice(0, 100) : undefined,
+      formatStyle:
+        typeof obj.formatStyle === 'string' ? obj.formatStyle.trim().slice(0, 60) : undefined,
+      themesOrMotifs:
+        typeof obj.themesOrMotifs === 'string'
+          ? obj.themesOrMotifs.trim().slice(0, 240)
+          : undefined,
+      synopsis:
+        typeof obj.synopsis === 'string' ? obj.synopsis.trim().slice(0, 260) : undefined,
+      dateKey:
+        typeof obj.dateKey === 'string' ? obj.dateKey.trim().slice(0, 24) : undefined,
+    });
+    if (out.length >= 120) break;
+  }
+  return out;
+}
+
+function mergeKnownLibraryBooks(extra: DailyAvoidBookSummary[]): void {
+  if (extra.length === 0) return;
+  const existing = Array.isArray(dailyBookStore.config.knownLibraryBooks)
+    ? dailyBookStore.config.knownLibraryBooks
+    : [];
+  const seen = new Set<string>();
+  const merged: DailyAvoidBookSummary[] = [];
+  for (const item of [...extra, ...existing]) {
+    const key = normalizeDailyTitleKey(item.title);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+    if (merged.length >= 120) break;
+  }
+  dailyBookStore.config.knownLibraryBooks = merged;
+}
+
+function collectAvoidedDailyBooks(
+  extraAvoidBooks?: DailyAvoidBookSummary[]
+): DailyAvoidBookSummary[] {
+  const merged: DailyAvoidBookSummary[] = [];
+  const seen = new Set<string>();
+  const pushItem = (entry: DailyAvoidBookSummary | null | undefined) => {
+    if (!entry?.title?.trim()) return;
+    const key = normalizeDailyTitleKey(entry.title);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    merged.push({
+      title: entry.title.trim().slice(0, 160),
+      genre: entry.genre,
+      formatStyle: entry.formatStyle,
+      themesOrMotifs: entry.themesOrMotifs,
+      synopsis: entry.synopsis,
+      dateKey: entry.dateKey,
+    });
+  };
+
+  if (Array.isArray(extraAvoidBooks)) {
+    for (const item of extraAvoidBooks) pushItem(item);
+  }
+  for (const bk of Object.values(dailyBookStore.booksByDate)) {
+    if (!bk || typeof bk !== 'object') continue;
+    pushItem({
+      title: String(bk.title ?? ''),
+      genre: typeof bk.genre === 'string' ? bk.genre : undefined,
+      formatStyle: typeof bk.formatStyle === 'string' ? bk.formatStyle : undefined,
+      themesOrMotifs: typeof bk.themesOrMotifs === 'string' ? bk.themesOrMotifs : undefined,
+      synopsis: typeof bk.synopsis === 'string' ? bk.synopsis.slice(0, 260) : undefined,
+      dateKey: typeof bk.dailyEditionDateKey === 'string' ? bk.dailyEditionDateKey : undefined,
+    });
+  }
+  for (const h of dailyBookStore.config.history || []) {
+    pushItem({
+      title: h.title,
+      formatStyle: h.formatStyle,
+      themesOrMotifs: h.setting,
+      synopsis: h.synopsis,
+      dateKey: h.dateKey,
+    });
+  }
+  for (const k of dailyBookStore.config.knownLibraryBooks || []) {
+    pushItem(k);
+  }
+  // Include legacy seed lead titles only if history has entries referencing them
+  if (dailyBookStore.config.lastBookTitle) {
+    pushItem({ title: dailyBookStore.config.lastBookTitle });
+  }
+  return merged.slice(0, 120);
+}
+
+function chooseFreshCreativeLens(
   dateKey: string,
-  config: DailyBookConfigRecord
-): { blueprint: DailyBookSeedBlueprint; resolvedTrack: DailyBookTrack; language: string } {
+  config: DailyBookConfigRecord,
+  resolvedTrack: Exclude<DailyBookTrack, 'alternating' | 'multilingual-treatise'>,
+  avoidedBooks: DailyAvoidBookSummary[],
+  variationNonce: number
+): { lens: DailyCreativeLens; preferredFormat: string } {
+  const pool = DAILY_CREATIVE_LENSES.filter((l) => l.track === resolvedTrack);
+  const candidates = pool.length > 0 ? pool : DAILY_CREATIVE_LENSES;
+
+  const recentSeedIds = new Set(
+    (config.history || [])
+      .slice(0, Math.max(4, candidates.length - 1))
+      .map((h) => String(h.seedId || ''))
+      .filter(Boolean)
+  );
+  const recentCorpus = avoidedBooks
+    .slice(0, 20)
+    .map((b) => normalizeDailyTitleKey(`${b.title} ${b.themesOrMotifs ?? ''} ${b.synopsis ?? ''}`))
+    .join(' ');
+
+  // Score each lens: strongly penalize recently used seedIds & keyword overlaps with past books
+  const scored = candidates.map((lens, idx) => {
+    let score = 0;
+    for (const r of recentSeedIds) {
+      if (r.includes(lens.lensId)) score += 100;
+    }
+    const lensTokens = extractDailyTitleTokens(`${lens.angleTitle} ${lens.settingCue}`);
+    for (const tok of lensTokens) {
+      if (tok.length >= 5 && recentCorpus.includes(tok)) score += 6;
+    }
+    // Slight deterministic tie-break spread by date + nonce
+    const seedStr = `${dateKey}:${variationNonce}:${lens.lensId}`;
+    let h = idx;
+    for (let i = 0; i < seedStr.length; i++) {
+      h = (h * 33 + seedStr.charCodeAt(i)) >>> 0;
+    }
+    return { lens, score, tie: h % 17 };
+  });
+
+  scored.sort((a, b) => a.score - b.score || a.tie - b.tie);
+  const bestPool = scored.slice(0, Math.min(3, scored.length));
+  const pickIdx =
+    Math.abs((variationNonce + Date.now() % 97)) % Math.max(1, bestPool.length);
+  const lens = bestPool[pickIdx].lens;
+
+  const recentFormats = (config.history || [])
+    .filter((h) => h.track === resolvedTrack && h.formatStyle)
+    .slice(0, 2)
+    .map((h) => String(h.formatStyle));
+  const freshFormat =
+    lens.preferredFormats.find((f) => !recentFormats.includes(f)) ||
+    lens.preferredFormats[0] ||
+    (lens.personalDevMode ? 'exemplary-treatise' : 'novel-acts');
+
+  return { lens, preferredFormat: freshFormat };
+}
+
+function resolveDailyTrackAndLanguage(
+  dateKey: string,
+  config: DailyBookConfigRecord,
+  forceRun: boolean
+): { resolvedTrack: Exclude<DailyBookTrack, 'alternating' | 'multilingual-treatise'>; language: string } {
   const effectiveTrack =
     config.track === 'multilingual-treatise' ? 'alternating' : config.track;
-  const candidates =
-    effectiveTrack === 'alternating'
-      ? CURATED_DAILY_BLUEPRINTS
-      : CURATED_DAILY_BLUEPRINTS.filter((b) => b.track === effectiveTrack);
-  const pool = candidates.length > 0 ? candidates : CURATED_DAILY_BLUEPRINTS;
+  let resolvedTrack: Exclude<DailyBookTrack, 'alternating' | 'multilingual-treatise'>;
 
-  let dayHash = 0;
-  for (let i = 0; i < dateKey.length; i++) {
-    dayHash = (dayHash * 31 + dateKey.charCodeAt(i)) >>> 0;
-  }
-  const recentTitles = new Set(config.history.slice(0, Math.max(0, pool.length - 1)).map((h) => h.title));
-  let chosen = pool[dayHash % pool.length];
-  if (recentTitles.has(chosen.titleOrStory.split(':')[0]?.trim() || '')) {
-    const fresh = pool.find(
-      (p) => !recentTitles.has(p.titleOrStory.split(':')[0]?.trim() || '')
+  if (effectiveTrack === 'alternating') {
+    const order: Array<Exclude<DailyBookTrack, 'alternating' | 'multilingual-treatise'>> = [
+      'personal-dev',
+      'oromo-love',
+      'oromo-classical',
+    ];
+    const lastTrack = config.history?.[0]?.track;
+    const lastIdx = order.indexOf(
+      lastTrack as Exclude<DailyBookTrack, 'alternating' | 'multilingual-treatise'>
     );
-    if (fresh) chosen = fresh;
+    if (lastIdx >= 0) {
+      resolvedTrack = order[(lastIdx + 1) % order.length];
+    } else {
+      let dayHash = 0;
+      for (let i = 0; i < dateKey.length; i++) {
+        dayHash = (dayHash * 31 + dateKey.charCodeAt(i)) >>> 0;
+      }
+      resolvedTrack = order[(dayHash + (forceRun ? 1 : 0)) % order.length];
+    }
+  } else {
+    resolvedTrack = effectiveTrack;
   }
 
   const language =
@@ -767,11 +1446,22 @@ function selectDailySeedForDate(
       ? config.languagePreference
       : 'om';
 
-  return {
-    blueprint: chosen,
-    resolvedTrack: effectiveTrack === 'alternating' ? chosen.track : effectiveTrack,
-    language,
-  };
+  return { resolvedTrack, language };
+}
+
+function selectDailySeedForDate(
+  dateKey: string,
+  config: DailyBookConfigRecord
+): { blueprint: DailyBookSeedBlueprint; resolvedTrack: DailyBookTrack; language: string } {
+  const { resolvedTrack, language } = resolveDailyTrackAndLanguage(dateKey, config, false);
+  const candidates = CURATED_DAILY_BLUEPRINTS.filter((b) => b.track === resolvedTrack);
+  const pool = candidates.length > 0 ? candidates : CURATED_DAILY_BLUEPRINTS;
+  let dayHash = 0;
+  for (let i = 0; i < dateKey.length; i++) {
+    dayHash = (dayHash * 31 + dateKey.charCodeAt(i)) >>> 0;
+  }
+  const chosen = pool[dayHash % pool.length];
+  return { blueprint: chosen, resolvedTrack, language };
 }
 
 function syncDailyQuotaDay(activeKey: string): void {
@@ -1125,14 +1815,25 @@ async function startServer() {
     path: '/auth/callback',
   };
 
+  function readCleanSecret(name: string): string {
+    return (process.env[name] ?? '').trim().replace(/^['"]|['"]$/g, '').trim();
+  }
+
+  function getGitHubOAuthCreds(): { clientId: string; clientSecret: string } {
+    return {
+      clientId: readCleanSecret('GITHUB_CLIENT_ID'),
+      clientSecret: readCleanSecret('GITHUB_CLIENT_SECRET'),
+    };
+  }
+
   // ── GitHub OAuth 2.0 Popup Flow (iframe-safe) ─────────────────────────────
   app.get('/api/auth/github/status', (req, res) => {
     const sid = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
     const session = getGitHubSession(sid);
+    const { clientId, clientSecret } = getGitHubOAuthCreds();
     res.json({
-      configured: Boolean(
-        process.env['GITHUB_CLIENT_ID'] && process.env['GITHUB_CLIENT_SECRET']
-      ),
+      configured: Boolean(clientId && clientSecret),
+      appKind: clientId ? (/^Iv/i.test(clientId) ? 'github-app' : 'oauth-app') : null,
       connected: Boolean(session),
       user: session ? session.user : null,
       redirectUri: getRedirectUri('/auth/callback'),
@@ -1140,8 +1841,8 @@ async function startServer() {
   });
 
   app.get('/api/auth/github/url', (_req, res) => {
-    const clientId = process.env['GITHUB_CLIENT_ID'];
-    if (!clientId || !process.env['GITHUB_CLIENT_SECRET']) {
+    const { clientId, clientSecret } = getGitHubOAuthCreds();
+    if (!clientId || !clientSecret) {
       res.status(503).json({
         ok: false,
         error:
@@ -1188,6 +1889,7 @@ async function startServer() {
       return;
     }
 
+    const { clientId, clientSecret } = getGitHubOAuthCreds();
     try {
       const tokenResp = await fetch('https://github.com/login/oauth/access_token', {
         method: 'POST',
@@ -1196,8 +1898,8 @@ async function startServer() {
           'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: new URLSearchParams({
-          client_id: process.env['GITHUB_CLIENT_ID'] || '',
-          client_secret: process.env['GITHUB_CLIENT_SECRET'] || '',
+          client_id: clientId,
+          client_secret: clientSecret,
           code,
           redirect_uri: getRedirectUri('/auth/callback'),
         }),
@@ -1208,6 +1910,18 @@ async function startServer() {
         error_description?: string;
       };
       if (!tokenResp.ok || !tokenData.access_token) {
+        if (tokenData.error === 'incorrect_client_credentials') {
+          res
+            .status(400)
+            .type('html')
+            .send(
+              renderOAuthCallbackHtml(
+                false,
+                'GitHub rejected GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET. Copy a fresh matching Client ID and Client secret from the same GitHub App (or OAuth App) into Settings > Secrets, then retry.'
+              )
+            );
+          return;
+        }
         throw new Error(tokenData.error_description || tokenData.error || 'Token exchange failed');
       }
 
@@ -2490,7 +3204,12 @@ Quality & accuracy requirements:
     const body = (req.body ?? {}) as {
       draft?: Partial<DailyBookDraftCheckpoint> | null;
       todayBook?: Record<string, unknown> | null;
+      avoidBooks?: unknown;
     };
+    const extraAvoid = sanitizeAvoidBooksList(body.avoidBooks);
+    if (extraAvoid.length > 0) {
+      mergeKnownLibraryBooks(extraAvoid);
+    }
     const resetInfo = getPacificResetInfo(Date.now());
     const currentDateKey = resetInfo.ptDateKey;
     let restoredBook = false;
@@ -2510,6 +3229,17 @@ Quality & accuracy requirements:
         res.status(400).json({ error: 'Invalid todayBook restore payload.' });
         return;
       }
+
+      mergeKnownLibraryBooks([
+        {
+          title: bkTitle,
+          genre: typeof bk.genre === 'string' ? bk.genre : undefined,
+          formatStyle: typeof bk.formatStyle === 'string' ? bk.formatStyle : undefined,
+          themesOrMotifs: typeof bk.themesOrMotifs === 'string' ? bk.themesOrMotifs : undefined,
+          synopsis: typeof bk.synopsis === 'string' ? bk.synopsis.slice(0, 260) : undefined,
+          dateKey: bkDateKey,
+        },
+      ]);
 
       if (!dailyBookStore.booksByDate[bkDateKey]) {
         const nowIso = new Date().toISOString();
@@ -2538,10 +3268,17 @@ Quality & accuracy requirements:
                 ? bk.dailyEditionTrack
                 : 'alternating') as DailyBookTrack,
               language: typeof bk.language === 'string' ? bk.language : 'om',
+              formatStyle: typeof bk.formatStyle === 'string' ? bk.formatStyle : undefined,
+              setting:
+                typeof bk.themesOrMotifs === 'string'
+                  ? bk.themesOrMotifs.slice(0, 140)
+                  : undefined,
+              synopsis:
+                typeof bk.synopsis === 'string' ? bk.synopsis.slice(0, 220) : undefined,
               createdAtIso: typeof bk.createdAt === 'string' ? bk.createdAt : nowIso,
             },
             ...dailyBookStore.config.history.filter((h) => h.dateKey !== bkDateKey),
-          ].slice(0, 30);
+          ].slice(0, 120);
         }
         restoredBook = true;
       }
@@ -2612,7 +3349,7 @@ Quality & accuracy requirements:
       }
     }
 
-    if (restoredBook || restoredDraft) {
+    if (restoredBook || restoredDraft || extraAvoid.length > 0) {
       saveDailyBookStore();
     }
 
@@ -2680,11 +3417,16 @@ Quality & accuracy requirements:
   app.post('/api/ai/daily-book/trigger', async (req, res) => {
     const force = Boolean(req.body?.force);
     const wait = req.body?.wait !== false;
+    const extraAvoidBooks = sanitizeAvoidBooksList(req.body?.avoidBooks);
+    if (extraAvoidBooks.length > 0) {
+      mergeKnownLibraryBooks(extraAvoidBooks);
+    }
     try {
       const resetInfo = getPacificResetInfo(Date.now());
       const todayDateKey = resetInfo.ptDateKey;
       const existingToday = dailyBookStore.booksByDate[todayDateKey];
       if (existingToday && !force) {
+        if (extraAvoidBooks.length > 0) saveDailyBookStore();
         res.json({
           started: false,
           alreadyReady: true,
@@ -2693,11 +3435,34 @@ Quality & accuracy requirements:
         return;
       }
       if (force) {
+        // Record existing today's title before discarding draft so Bonus Editions NEVER repeat it
+        if (existingToday && typeof existingToday.title === 'string' && existingToday.title.trim()) {
+          mergeKnownLibraryBooks([
+            {
+              title: existingToday.title,
+              genre: typeof existingToday.genre === 'string' ? existingToday.genre : undefined,
+              formatStyle:
+                typeof existingToday.formatStyle === 'string' ? existingToday.formatStyle : undefined,
+              themesOrMotifs:
+                typeof existingToday.themesOrMotifs === 'string'
+                  ? existingToday.themesOrMotifs
+                  : undefined,
+              synopsis:
+                typeof existingToday.synopsis === 'string'
+                  ? existingToday.synopsis.slice(0, 260)
+                  : undefined,
+              dateKey: todayDateKey,
+            },
+          ]);
+        }
         delete dailyBookStore.draftsByDate[todayDateKey];
         dailyBookRuntime.nextAutoRetryAtMs = 0;
         saveDailyBookStore();
       }
-      const runPromise = runDailyAutoBookGeneration({ force });
+      const runPromise = runDailyAutoBookGeneration({
+        force,
+        avoidBooks: extraAvoidBooks,
+      });
       if (!wait) {
         void runPromise.catch(() => undefined);
         res.json({
@@ -3083,6 +3848,8 @@ Quality & accuracy requirements:
       startChapterNumber = 1,
       previousSummary = '',
       existingChapterTitles = [],
+      avoidTitles = [],
+      preferredBookTitle = '',
       personalDevMode = false,
       disciplines = [],
       quotaMode = 'balanced',
@@ -3143,6 +3910,20 @@ Quality & accuracy requirements:
             .join('\n')
         : '';
 
+    const avoidListNote =
+      Array.isArray(avoidTitles) && avoidTitles.length > 0
+        ? `STRICT ORIGINALITY RULE — Do NOT repeat, reuse, or closely echo any of these previously published book titles, central concepts, or chapter arcs:\n- ${avoidTitles
+            .slice(0, 45)
+            .map((t) => String(t).trim())
+            .filter(Boolean)
+            .join('\n- ')}`
+        : '';
+
+    const lockTitleNote =
+      typeof preferredBookTitle === 'string' && preferredBookTitle.trim()
+        ? `LOCKED ORIGINAL BOOK TITLE: Use "${preferredBookTitle.trim()}" as bookTitle (do NOT revert to any older or generic title). Write a crisp, complementary subtitle.`
+        : '';
+
     const fictionDetails = [
       `Genre / Edition: ${genre}`,
       `Literary Structure Format: ${formatStyle}`,
@@ -3156,6 +3937,8 @@ Quality & accuracy requirements:
       String(charactersOrSetting || '').trim()
         ? `Characters / Setting Notes: ${String(charactersOrSetting).trim()}`
         : '',
+      lockTitleNote,
+      avoidListNote,
       continuationNote,
     ]
       .filter(Boolean)
@@ -3306,8 +4089,12 @@ Quality & accuracy requirements:
           .filter(Boolean)
       : [];
 
+    const lockedTitle =
+      typeof preferredBookTitle === 'string' && preferredBookTitle.trim()
+        ? preferredBookTitle.trim().slice(0, 120)
+        : '';
     const outline = {
-      bookTitle: parsed.bookTitle?.trim() || titleOrStory.trim().slice(0, 80),
+      bookTitle: lockedTitle || parsed.bookTitle?.trim() || titleOrStory.trim().slice(0, 80),
       subtitle: parsed.subtitle?.trim() || '',
       synopsis: parsed.synopsis?.trim() || '',
       characterCast: normalizedCast,
@@ -3715,8 +4502,208 @@ Quality & accuracy requirements:
     return { chapter, activeModel };
   }
 
+  async function designFreshDailyBookConcept(opts: {
+    dateKey: string;
+    resolvedTrack: Exclude<DailyBookTrack, 'alternating' | 'multilingual-treatise'>;
+    language: string;
+    avoidedBooks: DailyAvoidBookSummary[];
+    config: DailyBookConfigRecord;
+    variationNonce: number;
+  }): Promise<DailyBookSeedBlueprint> {
+    const { dateKey, resolvedTrack, language, avoidedBooks, config, variationNonce } = opts;
+    const { lens, preferredFormat } = chooseFreshCreativeLens(
+      dateKey,
+      config,
+      resolvedTrack,
+      avoidedBooks,
+      variationNonce
+    );
+    const defaultRegister = lens.preferredRegisters[0] || (lens.personalDevMode ? 'scholarly-synthesis' : 'classical-literary');
+    const defaultTone = lens.preferredTones[0] || (lens.personalDevMode ? 'Clear Academic' : 'Poetic & Reflective');
+    const defaultPov = lens.personalDevMode ? 'Expository / Instructional' : 'Third Person Limited';
+    const langRule = getLanguageInstruction(language);
+
+    const existingTitleList = avoidedBooks.map((b) => b.title).filter(Boolean);
+    const bannedForRetries = new Set<string>(existingTitleList);
+    const avoidedSummaryBlock =
+      avoidedBooks.length > 0
+        ? avoidedBooks
+            .slice(0, 35)
+            .map(
+              (b, idx) =>
+                `${idx + 1}. "${b.title}"${b.formatStyle ? ` [${b.formatStyle}]` : ''}${b.themesOrMotifs ? ` — themes: ${b.themesOrMotifs.slice(0, 90)}` : ''}${b.synopsis ? ` | premise: ${b.synopsis.slice(0, 110)}` : ''}`
+            )
+            .join('\n')
+        : '(None recorded yet — invent an extraordinary inaugural edition.)';
+
+    const allowedFormats = lens.personalDevMode
+      ? ['exemplary-treatise']
+      : ['novel-acts', 'epistolary-chronicle', 'griot-oral-epic'];
+    const allowedRegisters = lens.personalDevMode
+      ? ['scholarly-synthesis']
+      : ['classical-literary', 'poetic-symbolic', 'modern-contemporary', 'folklore-proverbial'];
+
+    const ai = getGeminiClient();
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const dynamicBanned = Array.from(bannedForRetries).slice(0, 60);
+        const prompt = [
+          `Today's Edition Date: ${dateKey} (fresh concept attempt ${attempt}, edition seed #${variationNonce + attempt}).`,
+          `Track: ${resolvedTrack} | Genre: ${lens.genre} | Target Language: ${language}.`,
+          `Fresh Creative Territory Lens (use as inspiration for brand-new context & angle): ${lens.angleTitle}`,
+          `Fresh Setting / Domain Cue: ${lens.settingCue}`,
+          `Fresh Thematic Territory: ${lens.themeSeeds}`,
+          `Recommended Palatable Format Style (choose best fit from ${allowedFormats.join(', ')}): ${preferredFormat}`,
+          `ALREADY PUBLISHED BOOKS — STRICTLY FORBIDDEN TO REPEAT TITLE, KEY NOUNS, SUBTITLE, CHARACTER NAMES, SETTINGS, OR PREMISE:\n${avoidedSummaryBlock}`,
+          dynamicBanned.length > existingTitleList.length
+            ? `ADDITIONAL REJECTED DUPLICATE TITLES (never reuse): ${dynamicBanned.slice(existingTitleList.length).join(' | ')}`
+            : '',
+          `TITLE CRAFT RULES:
+- Invent a SHORT, magnetic, poetic, publication-grade literary title (2 to 6 evocative words in the target language!).
+- NEVER write a long bloated sentence or put a colon explanation inside bookTitle — put any clarifying tagline strictly in subtitle (8 to 16 crisp words).
+- Every core noun and metaphor in bookTitle MUST be 100% distinct from every title listed above.
+- Invent brand-new character names (if fiction) or fresh real-world case domains & thinkers (if Personal Development).
+- Pick the single most readable, palatable, engaging formatStyle from [${allowedFormats.join(', ')}] and literaryRegister from [${allowedRegisters.join(', ')}] so readers stay captivated from page 1 to page 220+.`,
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+
+        const response = await callWithModelFallback(
+          resolveTextModelOrder(config.quotaMode || 'max-daily', config.preferredModel || 'gemini-3.5-flash-lite'),
+          (model, attemptSignal) =>
+            ai.models.generateContent({
+              model,
+              contents: prompt,
+              config: {
+                abortSignal: attemptSignal,
+                temperature: Math.min(1.15, 0.92 + (attempt - 1) * 0.1),
+                thinkingConfig: {
+                  thinkingLevel: ThinkingLevel.LOW,
+                },
+                systemInstruction: `You are a visionary literary acquisitions editor and bestselling multilingual book curator. ${langRule} Your sole mission is to conceive a completely ORIGINAL, never-before-published, irresistible 220-page book concept whose title, premise, setting, emotional/intellectual stakes, and format feel genuinely fresh, palatable, and memorable.`,
+                responseMimeType: 'application/json',
+                responseSchema: {
+                  type: Type.OBJECT,
+                  required: [
+                    'bookTitle',
+                    'subtitle',
+                    'premise',
+                    'themesOrMotifs',
+                    'charactersOrSetting',
+                    'formatStyle',
+                    'literaryRegister',
+                    'tone',
+                  ],
+                  properties: {
+                    bookTitle: { type: Type.STRING },
+                    subtitle: { type: Type.STRING },
+                    premise: { type: Type.STRING },
+                    themesOrMotifs: { type: Type.STRING },
+                    charactersOrSetting: { type: Type.STRING },
+                    formatStyle: { type: Type.STRING },
+                    literaryRegister: { type: Type.STRING },
+                    tone: { type: Type.STRING },
+                  },
+                },
+              },
+            })
+        );
+
+        const parsed = parseModelJson<{
+          bookTitle?: string;
+          subtitle?: string;
+          premise?: string;
+          themesOrMotifs?: string;
+          charactersOrSetting?: string;
+          formatStyle?: string;
+          literaryRegister?: string;
+          tone?: string;
+        }>((response.text ?? '').trim());
+
+        const { title: candTitle, subtitle: candSub } = sanitizeDailyBookTitleAndSubtitle(
+          parsed.bookTitle || '',
+          parsed.subtitle || ''
+        );
+        if (!candTitle || candTitle.length < 4) continue;
+
+        const collides = Array.from(bannedForRetries).some((ex) =>
+          areDailyTitlesTooSimilar(candTitle, ex)
+        );
+        if (collides) {
+          bannedForRetries.add(candTitle);
+          continue;
+        }
+
+        const chosenFormat = allowedFormats.includes(String(parsed.formatStyle || ''))
+          ? String(parsed.formatStyle)
+          : preferredFormat;
+        const chosenRegister = allowedRegisters.includes(String(parsed.literaryRegister || ''))
+          ? String(parsed.literaryRegister)
+          : defaultRegister;
+        const shortHash = Math.abs(
+          Array.from(`${dateKey}:${candTitle}:${Date.now()}`).reduce(
+            (acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0,
+            7
+          )
+        ).toString(36);
+
+        return {
+          seedId: `ai_${lens.lensId}_${dateKey.replace(/-/g, '')}_${shortHash}`.slice(0, 110),
+          track: resolvedTrack,
+          language,
+          genre: lens.genre,
+          formatStyle: chosenFormat,
+          literaryRegister: chosenRegister,
+          narrativePov: defaultPov,
+          tone: String(parsed.tone || defaultTone).trim().slice(0, 60) || defaultTone,
+          personalDevMode: lens.personalDevMode,
+          themesOrMotifs: String(parsed.themesOrMotifs || lens.themeSeeds).trim(),
+          charactersOrSetting: String(parsed.charactersOrSetting || lens.settingCue).trim(),
+          titleOrStory: `${candTitle}: ${String(parsed.premise || lens.angleTitle).trim()}`,
+          preferredBookTitle: candTitle,
+          preferredSubtitle: candSub,
+        };
+      } catch {
+        // retry on transient parse/model glitch
+      }
+    }
+
+    // Distinct rotated fallback (never reuses the same old static title if Gemini concept call fails)
+    const cleanFallbackTitle =
+      language === 'om'
+        ? resolvedTrack === 'personal-dev'
+          ? `Ogummaa Haaraa: ${lens.angleTitle.split('&')[0]?.trim() || 'Ijaarsa Sammuu'}`
+          : resolvedTrack === 'oromo-love'
+            ? `Barii ${dateKey.slice(5).replace('-', ' ')} — Seenaa Jaalalaa`
+            : `Galaana ${dateKey.slice(5).replace('-', ' ')} — Seenaa Dhalootaa`
+        : `${lens.angleTitle.split('&')[0]?.trim() || 'New Horizon'} (${dateKey})`;
+    const sanitizedFallback = sanitizeDailyBookTitleAndSubtitle(
+      cleanFallbackTitle,
+      lens.angleTitle
+    );
+    const shortHash = `${Date.now().toString(36).slice(-4)}${variationNonce}`;
+    return {
+      seedId: `lens_${lens.lensId}_${dateKey.replace(/-/g, '')}_${shortHash}`.slice(0, 110),
+      track: resolvedTrack,
+      language,
+      genre: lens.genre,
+      formatStyle: preferredFormat,
+      literaryRegister: defaultRegister,
+      narrativePov: defaultPov,
+      tone: defaultTone,
+      personalDevMode: lens.personalDevMode,
+      themesOrMotifs: lens.themeSeeds,
+      charactersOrSetting: lens.settingCue,
+      titleOrStory: `${sanitizedFallback.title}: ${lens.angleTitle} — ${lens.settingCue}`,
+      preferredBookTitle: sanitizedFallback.title,
+      preferredSubtitle: sanitizedFallback.subtitle,
+    };
+  }
+
   async function runDailyAutoBookGeneration(opts?: {
     force?: boolean;
+    avoidBooks?: DailyAvoidBookSummary[];
   }): Promise<Record<string, unknown> | null> {
     if (dailyBookRuntime.inFlightPromise) {
       return dailyBookRuntime.inFlightPromise;
@@ -3735,8 +4722,8 @@ Quality & accuracy requirements:
           MIN_DAILY_BOOK_PAGES,
           Math.min(500, Number(cfg.targetPages || DEFAULT_DAILY_BOOK_PAGES))
         );
-        const { blueprint: defaultBlueprint, resolvedTrack: defaultTrack, language: defaultLang } =
-          selectDailySeedForDate(dateKey, cfg);
+        const { resolvedTrack: defaultTrack, language: defaultLang } =
+          resolveDailyTrackAndLanguage(dateKey, cfg, Boolean(opts?.force));
 
         const existingDraft =
           !opts?.force &&
@@ -3745,11 +4732,74 @@ Quality & accuracy requirements:
             ? dailyBookStore.draftsByDate[dateKey]
             : null;
 
-        const blueprint =
-          (existingDraft &&
-            CURATED_DAILY_BLUEPRINTS.find((b) => b.seedId === existingDraft.blueprintSeedId)) ||
-          defaultBlueprint;
-        const resolvedTrack = existingDraft?.resolvedTrack ?? defaultTrack;
+        const avoidedBooks = collectAvoidedDailyBooks(opts?.avoidBooks);
+        const avoidedTitleStrings = avoidedBooks.map((b) => b.title).filter(Boolean);
+
+        let blueprint: DailyBookSeedBlueprint;
+        if (existingDraft) {
+          const resolvedDraftTrack = (
+            existingDraft.resolvedTrack === 'personal-dev' ||
+            existingDraft.resolvedTrack === 'oromo-love' ||
+            existingDraft.resolvedTrack === 'oromo-classical'
+              ? existingDraft.resolvedTrack
+              : defaultTrack
+          ) as Exclude<DailyBookTrack, 'alternating' | 'multilingual-treatise'>;
+          const legacyMatch = CURATED_DAILY_BLUEPRINTS.find(
+            (b) => b.seedId === existingDraft.blueprintSeedId
+          );
+          if (existingDraft.conceptSpec) {
+            blueprint = existingDraft.conceptSpec;
+          } else if (legacyMatch) {
+            blueprint = {
+              ...legacyMatch,
+              preferredBookTitle: existingDraft.title || undefined,
+              preferredSubtitle: existingDraft.subtitle || undefined,
+            };
+          } else {
+            const isPD = resolvedDraftTrack === 'personal-dev';
+            const castSummary = Array.isArray(existingDraft.characterCast)
+              ? existingDraft.characterCast
+                  .map((c) => {
+                    const obj = c as { name?: string; role?: string };
+                    return obj?.name ? `${obj.name}${obj.role ? ` (${obj.role})` : ''}` : '';
+                  })
+                  .filter(Boolean)
+                  .join(', ')
+              : '';
+            blueprint = {
+              seedId: existingDraft.blueprintSeedId || `resumed_${dateKey}`,
+              track: resolvedDraftTrack,
+              language: existingDraft.language || defaultLang,
+              genre: isPD
+                ? 'Personal Development & Interdisciplinary Mastery'
+                : resolvedDraftTrack === 'oromo-love'
+                  ? 'Love & Romance Fiction (Jaalala)'
+                  : 'Historical & Cultural Epic',
+              formatStyle: isPD ? 'exemplary-treatise' : 'novel-acts',
+              literaryRegister: isPD ? 'scholarly-synthesis' : 'classical-literary',
+              narrativePov: isPD ? 'Expository / Instructional' : 'Third Person Limited',
+              tone: isPD ? 'Clear Academic' : 'Poetic & Reflective',
+              personalDevMode: isPD,
+              themesOrMotifs: existingDraft.synopsis.slice(0, 260),
+              charactersOrSetting: castSummary,
+              titleOrStory: `${existingDraft.title}: ${existingDraft.synopsis}`.slice(0, 700),
+              preferredBookTitle: existingDraft.title || undefined,
+              preferredSubtitle: existingDraft.subtitle || undefined,
+            };
+          }
+        } else {
+          dailyBookRuntime.activeStatusMessage = `Designing a brand-new original ${defaultTrack === 'personal-dev' ? 'Personal Development' : 'Fiction'} title, context & palatable format (${avoidedTitleStrings.length} prior titles excluded)...`;
+          blueprint = await designFreshDailyBookConcept({
+            dateKey,
+            resolvedTrack: defaultTrack,
+            language: defaultLang,
+            avoidedBooks,
+            config: cfg,
+            variationNonce: (cfg.history?.length ?? 0) + (opts?.force ? 7 : 0),
+          });
+        }
+
+        const resolvedTrack = existingDraft?.resolvedTrack ?? blueprint.track;
         const language = existingDraft?.language ?? defaultLang;
         // Enforce strictly Third Person narrator for all automatically generated fiction books
         const effectiveNarrativePov = blueprint.personalDevMode
@@ -3762,8 +4812,8 @@ Quality & accuracy requirements:
           : undefined;
 
         const batchPageSize = 100;
-        let title = existingDraft?.title ?? '';
-        let subtitle = existingDraft?.subtitle ?? '';
+        let title = existingDraft?.title || blueprint.preferredBookTitle || '';
+        let subtitle = existingDraft?.subtitle || blueprint.preferredSubtitle || '';
         let synopsis = existingDraft?.synopsis ?? '';
         let characterCast = existingDraft?.characterCast ?? [];
         const plannedChapters = existingDraft?.plannedChapters ? [...existingDraft.plannedChapters] : [];
@@ -3790,6 +4840,7 @@ Quality & accuracy requirements:
             plannedPagesSoFar: estimateBookFormattedPagesServer(completedChapters, synopsis),
             volumeNumber,
             updatedAtIso: new Date().toISOString(),
+            conceptSpec: blueprint,
           };
           saveDailyBookStore();
         };
@@ -3834,13 +4885,22 @@ Quality & accuracy requirements:
               existingChapterTitles: completedChapters
                 .slice(-30)
                 .map((c) => String(c.chapterTitle ?? '')),
+              avoidTitles: avoidedTitleStrings,
+              preferredBookTitle: title || blueprint.preferredBookTitle || '',
               personalDevMode: blueprint.personalDevMode,
               disciplines,
               quotaMode: cfg.quotaMode || 'max-daily',
               preferredModel: cfg.preferredModel || 'gemini-3.5-flash-lite',
             });
 
-            if (!title) title = outlineRes.outline.bookTitle;
+            if (!title) {
+              const cleaned = sanitizeDailyBookTitleAndSubtitle(
+                outlineRes.outline.bookTitle,
+                outlineRes.outline.subtitle
+              );
+              title = cleaned.title || outlineRes.outline.bookTitle;
+              if (!subtitle) subtitle = cleaned.subtitle;
+            }
             if (!subtitle) subtitle = outlineRes.outline.subtitle;
             if (!synopsis) synopsis = outlineRes.outline.synopsis;
             if (characterCast.length === 0) characterCast = outlineRes.outline.characterCast;
@@ -3874,7 +4934,7 @@ Quality & accuracy requirements:
             )
           );
 
-          dailyBookRuntime.activeStatusMessage = `Writing Afaan Oromoo Chapter ${chapNum}/${estTotalChaps} (~${currentPages}/${targetPages} pages): ${chPlan.chapterTitle}`;
+          dailyBookRuntime.activeStatusMessage = `Writing ${language.toUpperCase()} Chapter ${chapNum}/${estTotalChaps} [${blueprint.formatStyle}] (~${currentPages}/${targetPages} pages): ${chPlan.chapterTitle}`;
           dailyBookRuntime.activeProgress = {
             completedChapters: completedChapters.length,
             totalChapters: estTotalChaps,
@@ -4065,10 +5125,26 @@ Quality & accuracy requirements:
             title: String(dailyBook.title),
             track: resolvedTrack,
             language,
+            formatStyle: blueprint.formatStyle,
+            setting: blueprint.charactersOrSetting.slice(0, 140),
+            synopsis: synopsis.slice(0, 240),
+            seedId: blueprint.seedId,
             createdAtIso: nowIso,
           },
-          ...dailyBookStore.config.history.filter((h) => h.dateKey !== dateKey),
-        ].slice(0, 30);
+          ...dailyBookStore.config.history.filter(
+            (h) => h.bookId !== String(dailyBook.id)
+          ),
+        ].slice(0, 120);
+        mergeKnownLibraryBooks([
+          {
+            title: String(dailyBook.title),
+            genre: blueprint.genre,
+            formatStyle: blueprint.formatStyle,
+            themesOrMotifs: blueprint.themesOrMotifs.slice(0, 240),
+            synopsis: synopsis.slice(0, 240),
+            dateKey,
+          },
+        ]);
         saveDailyBookStore();
         return dailyBook;
       } catch (err) {

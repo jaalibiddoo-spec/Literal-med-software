@@ -20,6 +20,10 @@ import {
   Code2,
   Stethoscope,
   Rocket,
+  Home,
+  Search,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import type {
   AutoMediaEntry,
@@ -41,6 +45,7 @@ import type {
   VoiceAvailability,
 } from './types/studio';
 import {
+  buildDailyAvoidBooks,
   fetchDailyAutoBookStatus,
   fetchDailyBookCheckpoint,
   projectToGeneratedBook,
@@ -104,9 +109,12 @@ import { SeriesDramaStudioView } from './components/SeriesDramaStudioView';
 import { DeveloperStudioView } from './components/DeveloperStudioView';
 import { MedicalScienceStudioView } from './components/MedicalScienceStudioView';
 import { CodeDeployStudioView } from './components/CodeDeployStudioView';
+import { StudioHubView } from './components/StudioHubView';
+import { CommandPalette, type PaletteNavItem } from './components/CommandPalette';
 import { OfflineIndicator, PWAInstallButton } from './hooks/usePWAInstall';
 
 type StudioTab =
+  | 'home'
   | 'ai-writer'
   | 'series-drama'
   | 'dev-studio'
@@ -125,6 +133,7 @@ const STORAGE_BOOKS_KEY = 'qubee_fidel_ai_books_v1';
 const STORAGE_THEME_KEY = 'qubee_fidel_theme_v1';
 const STORAGE_SETTINGS_KEY = 'qubee_fidel_settings_v1';
 const STORAGE_PREFERRED_VOICES_KEY = 'qubee_fidel_preferred_voices_v1';
+const STORAGE_SIDEBAR_COLLAPSED_KEY = 'qubee_fidel_sidebar_collapsed_v1';
 
 const DEFAULT_PREFERRED_VOICES: Record<SupportedLanguage, string> = {
   om: '',
@@ -263,7 +272,15 @@ export default function App() {
     () => books[0]?.id ?? null
   );
 
-  const [activeTab, setActiveTab] = useState<StudioTab>('ai-writer');
+  const [activeTab, setActiveTab] = useState<StudioTab>('home');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_SIDEBAR_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [commandOpen, setCommandOpen] = useState(false);
   const [settings, setSettings] = useState<ExportSettings>(loadInitialSettings);
   const [voices, setVoices] = useState<VoiceAvailability>(() => getAvailableVoices());
   const [preferredVoices, setPreferredVoices] = useState<
@@ -474,6 +491,25 @@ export default function App() {
       // ignore
     }
   }, [isDark]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    const onGlobalKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
 
   useEffect(() => {
     if (!isWorkspaceHydrated && !userEditedProjectsRef.current) return;
@@ -1255,6 +1291,7 @@ export default function App() {
                 publishedDailyBookIdsRef.current.add(matchedBook.id);
                 const restored = await restoreDailyBookCheckpointToServer({
                   todayBook: matchedBook,
+                  avoidBooks: buildDailyAvoidBooks([matchedBook, ...booksRef.current]),
                 });
                 if (!cancelled && restored) {
                   status = restored;
@@ -1278,6 +1315,7 @@ export default function App() {
             ) {
               const restored = await restoreDailyBookCheckpointToServer({
                 draft: cloudCheckpoint,
+                avoidBooks: buildDailyAvoidBooks(booksRef.current),
               });
               if (!cancelled && restored) {
                 status = restored;
@@ -1319,7 +1357,10 @@ export default function App() {
       ) {
         autoTriggeredDailyDateRef.current = status.todayDateKey;
         try {
-          const triggered = await triggerDailyAutoBook({ wait: false });
+          const triggered = await triggerDailyAutoBook({
+            wait: false,
+            avoidBooks: buildDailyAvoidBooks(booksRef.current),
+          });
           if (!cancelled && triggered) {
             applyDailyBookStatus(triggered);
           }
@@ -1353,221 +1394,450 @@ export default function App() {
     return () => window.clearInterval(pollTimer);
   }, [dailyBookStatus?.isGeneratingToday, refreshDailyBookStatus]);
 
-  const navItems: Array<{ id: StudioTab; label: string; icon: typeof FileUp }> = [
-    { id: 'ai-writer', label: 'AI Fiction & Book (Unlimited)', icon: Sparkles },
+  const navGroups: Array<{
+    title: string;
+    items: Array<{
+      id: StudioTab;
+      label: string;
+      shortLabel?: string;
+      count?: number;
+      icon: typeof FileUp;
+      keywords: string;
+    }>;
+  }> = [
     {
-      id: 'series-drama',
-      label: `Series Film & Drama (${dramaSeries.length})`,
-      icon: Film,
+      title: 'Overview',
+      items: [
+        {
+          id: 'home',
+          label: 'Studio Home',
+          icon: Home,
+          keywords: 'dashboard overview hub start welcome',
+        },
+      ],
     },
     {
-      id: 'dev-studio',
-      label: 'Full-Stack Dev Studio',
-      icon: Code2,
+      title: 'Reading & Study',
+      items: [
+        {
+          id: 'med-studio',
+          label: 'Medical Science',
+          icon: Stethoscope,
+          keywords: 'medicine pharmacy laboratory midwifery radiology curriculum pdf textbook guidelines pubmed lab interpreter',
+        },
+        {
+          id: 'om-reader',
+          label: 'Afaan Oromoo Reader',
+          icon: BookOpenCheck,
+          keywords: 'oromo amharic english reader dubbisaa audio phonetic',
+        },
+      ],
     },
     {
-      id: 'med-studio',
-      label: 'Medical Science Studio',
-      icon: Stethoscope,
+      title: 'Creative & Media',
+      items: [
+        {
+          id: 'ai-writer',
+          label: 'AI Book Studio',
+          count: books.length,
+          icon: Sparkles,
+          keywords: 'fiction novel book generator chapter pdf docx daily',
+        },
+        {
+          id: 'series-drama',
+          label: 'Series & Drama',
+          count: dramaSeries.length,
+          icon: Film,
+          keywords: 'film drama episode season video audio download',
+        },
+        {
+          id: 'narrator-videos',
+          label: 'Narrator Videos',
+          count: narratorVideos.length,
+          icon: Video,
+          keywords: 'video narration episode library mp4',
+        },
+        {
+          id: 'studio',
+          label: 'Audio & Video Studio',
+          icon: Clapperboard,
+          keywords: 'export mp3 mp4 voice mixer waveform',
+        },
+        {
+          id: 'script',
+          label: 'Script & Phonetics',
+          icon: Languages,
+          keywords: 'segment pronunciation timing editor',
+        },
+        {
+          id: 'intake',
+          label: 'Phone & File Upload',
+          icon: FileUp,
+          keywords: 'import upload docx txt pdf document',
+        },
+      ],
     },
     {
-      id: 'code-deploy',
-      label: 'Code & Deploy Studio',
-      icon: Rocket,
-    },
-    { id: 'om-reader', label: 'Afaan Oromoo Reader', icon: BookOpenCheck },
-    {
-      id: 'narrator-videos',
-      label: `Narrator Videos (${narratorVideos.length})`,
-      icon: Video,
-    },
-    { id: 'intake', label: 'Phone & File Upload', icon: FileUp },
-    { id: 'script', label: 'Script & Phonetics', icon: Languages },
-    { id: 'studio', label: 'Audio & Video Studio', icon: Clapperboard },
-    {
-      id: 'cloud',
-      label: cloudUser ? 'Cloud Sync (Connected)' : 'Cloud Sync & Share',
-      icon: Cloud,
-    },
-    {
-      id: 'exports',
-      label: `Saved Exports (${savedExports.length})`,
-      icon: HardDrive,
+      title: 'Engineering & Library',
+      items: [
+        {
+          id: 'dev-studio',
+          label: 'Full-Stack Dev',
+          icon: Code2,
+          keywords: 'developer coding languages roadmap workspace tools',
+        },
+        {
+          id: 'code-deploy',
+          label: 'Code & Deploy',
+          icon: Rocket,
+          keywords: 'github render docker vscode npm pwa zip deploy',
+        },
+        {
+          id: 'cloud',
+          label: cloudUser ? 'Cloud Sync' : 'Cloud & Share',
+          icon: Cloud,
+          keywords: 'firebase backup sync share catalog lexicon',
+        },
+        {
+          id: 'exports',
+          label: 'Saved Exports',
+          count: savedExports.length,
+          icon: HardDrive,
+          keywords: 'offline downloads local json backup archive',
+        },
+      ],
     },
   ];
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col justify-between">
-      <div className="space-y-6">
-        <div className="flex items-center justify-between px-2 pt-1">
-          <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
-            Qubee &amp; Fidel Studio
-          </span>
+  const paletteNavItems: PaletteNavItem[] = navGroups.flatMap((g) =>
+    g.items.map((item) => ({
+      id: item.id,
+      label: item.label,
+      group: g.title,
+      keywords: item.keywords,
+    }))
+  );
+
+  const activeNavMeta = (() => {
+    for (const group of navGroups) {
+      const found = group.items.find((i) => i.id === activeTab);
+      if (found) return { group: group.title, item: found };
+    }
+    return null;
+  })();
+
+  const activeDataMode: DataUsageMode =
+    settings.dataUsageMode ?? (settings.lowDataMode ? 'low' : 'standard');
+
+  const renderSidebarBody = (collapsed: boolean) => (
+    <div className="flex h-full flex-col justify-between overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-0.5">
+        {/* Brand Row */}
+        <div
+          className={`flex items-center ${
+            collapsed ? 'justify-center px-0' : 'justify-between px-2'
+          } pt-1`}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('home');
+              setMobileNavOpen(false);
+            }}
+            title="Qubee & Fidel Studio"
+            className="flex min-w-0 items-center gap-2.5 text-left"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 font-display text-xs font-bold text-amber-300 dark:bg-teal-600 dark:text-white">
+              QF
+            </span>
+            {!collapsed && (
+              <span className="truncate font-display text-[15px] font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                Qubee &amp; Fidel
+              </span>
+            )}
+          </button>
+
+          {!collapsed && (
+            <button
+              type="button"
+              aria-label="Collapse sidebar"
+              onClick={() => setSidebarCollapsed(true)}
+              className="hidden rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 lg:inline-flex"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          )}
           <button
             type="button"
             aria-label="Close navigation menu"
             onClick={() => setMobileNavOpen(false)}
-            className="rounded-md p-1 text-slate-500 hover:text-slate-900 dark:text-slate-400 lg:hidden"
+            className="rounded-md p-1.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 lg:hidden"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav aria-label="Workspace stages" className="space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveTab(item.id);
-                  setMobileNavOpen(false);
-                }}
-                className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-800">
-          <div className="px-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Media Queue ({projects.length})
+        {collapsed && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              aria-label="Expand sidebar"
+              onClick={() => setSidebarCollapsed(false)}
+              className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </button>
           </div>
-          <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
-            {projects.map((proj) => {
-              const isSelected = proj.id === activeProject.id;
-              return (
-                <div
-                  key={proj.id}
-                  className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors ${
-                    isSelected
-                      ? 'bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-slate-100'
-                      : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/40'
-                  }`}
-                >
+        )}
+
+        {/* Grouped Navigation */}
+        <nav aria-label="Workspace navigation" className="space-y-5">
+          {navGroups.map((group) => (
+            <div key={group.title} className="space-y-1">
+              {!collapsed && (
+                <div className="px-2.5 pb-0.5 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  {group.title}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
                   <button
+                    key={item.id}
                     type="button"
+                    title={collapsed ? item.label : undefined}
                     onClick={() => {
-                      setActiveProjectId(proj.id);
-                      if (
-                        activeTab === 'intake' ||
-                        activeTab === 'ai-writer' ||
-                        activeTab === 'exports'
-                      ) {
-                        setActiveTab('script');
-                      }
+                      setActiveTab(item.id);
                       setMobileNavOpen(false);
                     }}
-                    className="flex-1 truncate text-left"
+                    className={`flex min-h-[38px] w-full items-center rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap ${
+                      collapsed ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
+                    } ${
+                      active
+                        ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
+                    }`}
                   >
-                    <span className="font-mono text-[11px] text-slate-400 mr-1.5">
-                      {LANGUAGE_SHORT[proj.primaryLanguage]}
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
                     </span>
-                    <span className="truncate">{proj.title}</span>
+                    {!collapsed && typeof item.count === 'number' && item.count > 0 && (
+                      <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+                        {item.count}
+                      </span>
+                    )}
                   </button>
-                  {projects.length > 1 && (
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+
+        {/* Active Document Queue */}
+        {!collapsed && (
+          <div className="space-y-1.5 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <div className="flex items-center justify-between px-2.5 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              <span>Document queue</span>
+              <span className="font-mono tabular-nums">{projects.length}</span>
+            </div>
+            <div className="max-h-40 space-y-0.5 overflow-y-auto pr-0.5">
+              {projects.map((proj) => {
+                const isSelected = proj.id === activeProject.id;
+                return (
+                  <div
+                    key={proj.id}
+                    className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                      isSelected
+                        ? 'bg-slate-100 font-medium text-slate-900 dark:bg-slate-800 dark:text-slate-100'
+                        : 'text-slate-600 hover:bg-slate-50 dark:text-slate-400 dark:hover:bg-slate-800/40'
+                    }`}
+                  >
                     <button
                       type="button"
-                      aria-label={`Remove ${proj.title}`}
-                      onClick={() => handleDeleteProject(proj.id)}
-                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                      onClick={() => {
+                        setActiveProjectId(proj.id);
+                        if (
+                          activeTab === 'home' ||
+                          activeTab === 'intake' ||
+                          activeTab === 'ai-writer' ||
+                          activeTab === 'exports'
+                        ) {
+                          setActiveTab('script');
+                        }
+                        setMobileNavOpen(false);
+                      }}
+                      className="flex-1 truncate text-left"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <span className="mr-1.5 font-mono text-[10px] text-slate-400">
+                        {LANGUAGE_SHORT[proj.primaryLanguage]}
+                      </span>
+                      <span className="truncate">{proj.title}</span>
                     </button>
-                  )}
-                </div>
-              );
-            })}
+                    {projects.length > 1 && (
+                      <button
+                        type="button"
+                        aria-label={`Remove ${proj.title}`}
+                        onClick={() => handleDeleteProject(proj.id)}
+                        className="opacity-0 text-slate-400 transition-opacity hover:text-red-600 focus:opacity-100 group-hover:opacity-100 dark:hover:text-red-400"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
-        <PWAInstallButton
-          variant="sidebar"
-          books={books}
-          projects={projects}
-          onSavedToLocalStore={() => void refreshSavedExports()}
-        />
+      {/* Footer Utilities */}
+      <div className="mt-4 space-y-2.5 border-t border-slate-200 pt-3.5 dark:border-slate-800">
+        {!collapsed && (
+          <div className="space-y-1.5">
+            <div className="px-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              Data &amp; quality mode
+            </div>
+            <div
+              role="group"
+              aria-label="Data usage mode"
+              className="grid grid-cols-3 gap-0.5 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800"
+            >
+              {(
+                [
+                  { id: 'low', label: 'Low', title: 'Save bandwidth and pause automatic downloads' },
+                  { id: 'standard', label: 'Std', title: 'Balanced 24kHz audio and 30fps video' },
+                  { id: 'unlimited', label: 'Max', title: 'Unlimited studio audio, 60fps video, full prefetch' },
+                ] as const
+              ).map((opt) => {
+                const active = activeDataMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    title={opt.title}
+                    aria-pressed={active}
+                    onClick={() =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        dataUsageMode: opt.id,
+                        lowDataMode: opt.id === 'low',
+                      }))
+                    }
+                    className={`inline-flex items-center justify-center gap-1 rounded-md py-1.5 text-[11px] font-medium transition-colors ${
+                      active
+                        ? opt.id === 'low'
+                          ? 'bg-amber-100 text-amber-950 dark:bg-amber-900/70 dark:text-amber-100'
+                          : opt.id === 'unlimited'
+                            ? 'bg-teal-700 text-white dark:bg-teal-600'
+                            : 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-slate-100'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.id === 'low' && <Zap className="h-3 w-3" />}
+                    {opt.id === 'unlimited' && <InfinityIcon className="h-3 w-3" />}
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {!collapsed && (
+          <PWAInstallButton
+            variant="sidebar"
+            books={books}
+            projects={projects}
+            onSavedToLocalStore={() => void refreshSavedExports()}
+          />
+        )}
+
         <button
           type="button"
+          title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           onClick={() => setIsDark((d) => !d)}
-          className="flex min-h-[40px] w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          className={`flex min-h-[38px] w-full items-center rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 ${
+            collapsed ? 'justify-center px-0' : 'justify-between px-3'
+          }`}
         >
-          <span>{isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+          {!collapsed && <span>{isDark ? 'Light mode' : 'Dark mode'}</span>}
           {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
         </button>
-        <p className="px-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-          Individual developer studio · Downloads persist locally on device.
-        </p>
       </div>
     </div>
   );
 
   const breadcrumbTitle =
-    activeTab === 'ai-writer'
-      ? activeBook?.title || 'New AI Fiction & Book'
-      : activeTab === 'series-drama'
-        ? 'Series Film & Drama Studio'
-        : activeTab === 'dev-studio'
-          ? 'Full-Stack Developer Studio'
-          : activeTab === 'med-studio'
-            ? 'Medical Science Studio'
-            : activeTab === 'code-deploy'
-              ? 'Code & Deploy Studio'
-              : activeTab === 'om-reader'
-              ? 'Dubbisaa Afaan Oromoo Addaa'
-              : activeTab === 'narrator-videos'
-                ? 'Afaan Oromoo Narrator Videos'
-                : activeTab === 'cloud'
-                  ? 'Cloud Sync & Public Catalog'
-                  : activeTab === 'exports'
-                    ? 'Local Saved Exports'
-                    : activeProject.title;
+    activeTab === 'home'
+      ? 'Studio Home'
+      : activeTab === 'ai-writer'
+        ? activeBook?.title || 'AI Book Studio'
+        : activeTab === 'series-drama'
+          ? 'Series Film & Drama Studio'
+          : activeTab === 'dev-studio'
+            ? 'Full-Stack Dev Studio'
+            : activeTab === 'med-studio'
+              ? 'Medical Science Studio'
+              : activeTab === 'code-deploy'
+                ? 'Code & Deploy Studio'
+                : activeTab === 'om-reader'
+                  ? 'Afaan Oromoo Reader'
+                  : activeTab === 'narrator-videos'
+                    ? 'Narrator Videos'
+                    : activeTab === 'cloud'
+                      ? 'Cloud Sync & Share'
+                      : activeTab === 'exports'
+                        ? 'Saved Exports'
+                        : activeProject.title;
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="flex min-h-screen">
-        <aside className="hidden w-[260px] shrink-0 border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 lg:block">
-          {sidebarContent}
+        {/* Sticky Collapsible Desktop Sidebar */}
+        <aside
+          className={`sticky top-0 hidden h-screen shrink-0 border-r border-slate-200 bg-white p-3.5 transition-[width] duration-200 dark:border-slate-800 dark:bg-slate-900 lg:block ${
+            sidebarCollapsed ? 'w-[72px]' : 'w-[264px]'
+          }`}
+        >
+          {renderSidebarBody(sidebarCollapsed)}
         </aside>
 
+        {/* Mobile Slide-Out Drawer */}
         {mobileNavOpen && (
           <div className="fixed inset-0 z-40 flex lg:hidden">
             <div
-              className="fixed inset-0 bg-slate-900/40"
+              className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
               onClick={() => setMobileNavOpen(false)}
             />
-            <aside className="relative z-50 w-[260px] bg-white p-4 shadow-xl dark:bg-slate-900">
-              {sidebarContent}
+            <aside className="relative z-50 h-full w-[272px] border-r border-slate-200 bg-white p-4 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+              {renderSidebarBody(false)}
             </aside>
           </div>
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900 lg:px-8">
+          {/* Clean 56px Sticky Top Bar (Breadcrumb + Quick Jump + Theme + 1 Primary Action) */}
+          <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-slate-200 bg-white/90 px-4 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/90 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 aria-label="Open navigation menu"
                 onClick={() => setMobileNavOpen(true)}
-                className="rounded-md border border-slate-200 p-2 text-slate-600 dark:border-slate-700 dark:text-slate-300 lg:hidden"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
               >
                 <Menu className="h-4 w-4" />
               </button>
               <div className="flex min-w-0 items-center gap-2 text-sm">
-                <span className="hidden text-slate-500 dark:text-slate-400 sm:inline whitespace-nowrap">
-                  Studio Workspace
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('home')}
+                  className="hidden text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 sm:inline whitespace-nowrap shrink-0"
+                >
+                  {activeNavMeta && activeTab !== 'home' ? activeNavMeta.group : 'Workspace'}
+                </button>
                 <span
                   aria-hidden="true"
                   className="hidden text-slate-300 dark:text-slate-700 sm:inline"
@@ -1581,152 +1851,48 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {(() => {
-                const activeDataMode: DataUsageMode =
-                  settings.dataUsageMode ?? (settings.lowDataMode ? 'low' : 'standard');
-                return (
-                  <div
-                    role="group"
-                    aria-label="Data usage mode"
-                    className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800 shrink-0"
-                  >
-                    {(
-                      [
-                        {
-                          id: 'low',
-                          label: 'Low Data',
-                          title: 'Pause automatic downloads and compress audio & video for low data usage',
-                        },
-                        {
-                          id: 'standard',
-                          label: 'Standard',
-                          title: 'Balanced 24kHz audio, 30fps video, and single-step pre-fetching',
-                        },
-                        {
-                          id: 'unlimited',
-                          label: 'Unlimited',
-                          title: 'Unlimited data & limit rate: 320kbps studio audio, 60fps 10-25Mbps video & full lookahead prefetch',
-                        },
-                      ] as const
-                    ).map((opt) => {
-                      const active = activeDataMode === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          title={opt.title}
-                          aria-pressed={active}
-                          onClick={() =>
-                            setSettings((prev) => ({
-                              ...prev,
-                              dataUsageMode: opt.id,
-                              lowDataMode: opt.id === 'low',
-                            }))
-                          }
-                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                            active
-                              ? opt.id === 'low'
-                                ? 'bg-amber-100 text-amber-950 dark:bg-amber-900/70 dark:text-amber-100'
-                                : opt.id === 'unlimited'
-                                  ? 'bg-teal-700 text-white dark:bg-teal-600'
-                                  : 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-slate-100'
-                              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                          }`}
-                        >
-                          {opt.id === 'low' && <Zap className="h-3 w-3" />}
-                          {opt.id === 'unlimited' && <InfinityIcon className="h-3.5 w-3.5" />}
-                          <span>{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              })()}
-              {activeTab !== 'om-reader' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('om-reader')}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-teal-600/40 bg-teal-50 px-3 py-2 text-xs font-medium text-teal-800 transition-colors hover:bg-teal-100 dark:border-teal-500/40 dark:bg-teal-950/50 dark:text-teal-200 whitespace-nowrap shrink-0"
-                >
-                  <BookOpenCheck className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Afaan Oromoo Reader</span>
-                  <span className="sm:hidden">Dubbisaa</span>
-                </button>
-              )}
-              {activeTab !== 'intake' && (
+              <button
+                type="button"
+                onClick={() => setCommandOpen(true)}
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-500 transition-colors hover:border-slate-300 hover:bg-white hover:text-slate-800 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:hover:bg-slate-800 whitespace-nowrap shrink-0"
+              >
+                <Search className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Quick jump</span>
+                <kbd className="hidden font-mono text-[10px] text-slate-400 md:inline">Ctrl K</kbd>
+              </button>
+
+              <button
+                type="button"
+                aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                onClick={() => setIsDark((d) => !d)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 shrink-0"
+              >
+                {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+
+              {activeTab === 'home' ? (
                 <button
                   type="button"
                   onClick={() => setActiveTab('intake')}
-                  className="hidden sm:inline-flex rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                  className="inline-flex h-9 items-center rounded-lg bg-teal-700 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 whitespace-nowrap shrink-0"
                 >
-                  Upload Phone File
-                </button>
-              )}
-              {activeTab !== 'cloud' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('cloud')}
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
-                >
-                  <Cloud className="h-3.5 w-3.5 text-teal-700 dark:text-teal-400" />
-                  <span>{cloudUser ? cloudUser.displayName?.split(' ')[0] || 'Cloud' : 'Cloud Sync'}</span>
-                </button>
-              )}
-              <PWAInstallButton
-                variant="compact"
-                books={books}
-                projects={projects}
-                onSavedToLocalStore={() => void refreshSavedExports()}
-              />
-              {activeTab !== 'studio' ? (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('studio')}
-                  className="rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500 whitespace-nowrap shrink-0"
-                >
-                  Audio &amp; Video Studio
+                  Upload File
                 </button>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setActiveTab('ai-writer')}
-                  className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                  onClick={() => setActiveTab('home')}
+                  className="inline-flex h-9 items-center rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500 whitespace-nowrap shrink-0"
                 >
-                  AI Fiction Writer
+                  Studio Home
                 </button>
               )}
             </div>
           </header>
 
-          {/* Main Mobile/Tablet Workspace & Language Reader Strip */}
-          <nav
-            aria-label="Main workspace quick switcher"
-            className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200 bg-white px-4 py-2 dark:border-slate-800 dark:bg-slate-900 lg:hidden"
-          >
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={`top-nav-${item.id}`}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-teal-700 text-white dark:bg-teal-600'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-
-          <main className="mx-auto w-full max-w-[1160px] flex-1 px-4 py-6 lg:px-8 lg:py-8">
+          <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
             {shareBanner && (
-              <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs font-medium text-teal-900 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
+              <div className="mb-5 flex items-center justify-between gap-3 rounded-lg border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs font-medium text-teal-900 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
                 <span>{shareBanner}</span>
                 <button
                   type="button"
@@ -1737,6 +1903,26 @@ export default function App() {
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
+            )}
+            {activeTab === 'home' && (
+              <StudioHubView
+                projects={projects}
+                books={books}
+                dramaSeries={dramaSeries}
+                narratorVideos={narratorVideos}
+                savedExportsCount={savedExports.length}
+                cloudConnected={Boolean(cloudUser)}
+                onNavigate={(tab) => setActiveTab(tab)}
+                onSelectProject={(id) => {
+                  setActiveProjectId(id);
+                  setActiveTab('script');
+                }}
+                onSelectBook={(id) => {
+                  setActiveBookId(id);
+                  setActiveTab('ai-writer');
+                }}
+                onOpenCommandPalette={() => setCommandOpen(true)}
+              />
             )}
             {activeTab === 'ai-writer' && (
               <AiBookGeneratorView
@@ -1889,6 +2075,32 @@ export default function App() {
           </main>
         </div>
       </div>
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        navItems={paletteNavItems}
+        projects={projects}
+        books={books}
+        isDark={isDark}
+        dataUsageMode={activeDataMode}
+        onNavigate={(tab) => setActiveTab(tab)}
+        onSelectProject={(id) => {
+          setActiveProjectId(id);
+          setActiveTab('script');
+        }}
+        onSelectBook={(id) => {
+          setActiveBookId(id);
+          setActiveTab('ai-writer');
+        }}
+        onToggleTheme={() => setIsDark((d) => !d)}
+        onSetDataMode={(mode) =>
+          setSettings((prev) => ({
+            ...prev,
+            dataUsageMode: mode,
+            lowDataMode: mode === 'low',
+          }))
+        }
+      />
       <OfflineIndicator />
     </div>
   );

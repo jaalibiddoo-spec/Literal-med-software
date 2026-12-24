@@ -79,6 +79,7 @@ import {
   autoConnectOllama,
   autoEditBookWithAi,
   bookToDocumentProject,
+  buildDailyAvoidBooks,
   clearActiveWriteCheckpoint,
   countBookWords,
   extendBookWithMoreChapters,
@@ -654,7 +655,11 @@ export const AiBookGeneratorView: React.FC<AiBookGeneratorViewProps> = ({
         if (force && effectiveDailyStatus?.todayDateKey && onBeforeForceDailyRegenerate) {
           await onBeforeForceDailyRegenerate(effectiveDailyStatus.todayDateKey);
         }
-        const res = await triggerDailyAutoBook({ force, wait: false });
+        const res = await triggerDailyAutoBook({
+          force,
+          wait: false,
+          avoidBooks: buildDailyAvoidBooks(books),
+        });
         if (res) {
           syncDailyStatusState(res);
           const producedBook = res.book ?? res.todayBook;
@@ -675,6 +680,7 @@ export const AiBookGeneratorView: React.FC<AiBookGeneratorViewProps> = ({
       }
     },
     [
+      books,
       dailyTriggering,
       effectiveDailyStatus?.todayDateKey,
       onBeforeForceDailyRegenerate,
@@ -2908,7 +2914,14 @@ export const AiBookGeneratorView: React.FC<AiBookGeneratorViewProps> = ({
                     <span className="truncate">Today&apos;s Daily Book Ready: {todayBookInLib.title}</span>
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {todayBookInLib.genre} · {todayBookInLib.chapters.length} chapters ·{' '}
+                    {todayBookInLib.genre}
+                    {todayBookInLib.formatStyle
+                      ? ` · ${
+                          FORMAT_STYLES.find((o) => o.id === todayBookInLib.formatStyle)
+                            ?.label ?? todayBookInLib.formatStyle
+                        }`
+                      : ''}{' '}
+                    · {todayBookInLib.chapters.length} chapters ·{' '}
                     {todayBookFormattedPages} pages ·{' '}
                     {getLanguageDisplayLabel(todayBookInLib.language)}
                   </div>
@@ -2944,6 +2957,24 @@ export const AiBookGeneratorView: React.FC<AiBookGeneratorViewProps> = ({
             {cfg.lastError && !todayBookInLib && !isWritingNow && (
               <div className="text-[11px] text-amber-800 dark:text-amber-300">
                 Scheduled run waiting to retry ({cfg.lastError}). Click &ldquo;Generate Today&apos;s Book Now&rdquo; anytime to run immediately.
+              </div>
+            )}
+
+            {Array.isArray(cfg.history) && cfg.history.length > 0 && (
+              <div className="border-t border-teal-200/60 pt-2 text-[11px] text-slate-600 dark:border-teal-900/50 dark:text-slate-400">
+                <span className="font-semibold text-slate-700 dark:text-slate-300">
+                  Recent unique editions ({cfg.history.length} excluded from repeats):
+                </span>{' '}
+                {cfg.history
+                  .slice(0, 5)
+                  .map((h) => {
+                    const fmt = h.formatStyle
+                      ? FORMAT_STYLES.find((o) => o.id === h.formatStyle)?.label.split(' ')[0] ??
+                        h.formatStyle
+                      : null;
+                    return `${h.dateKey}: ${h.title}${fmt ? ` (${fmt})` : ''}`;
+                  })
+                  .join(' · ')}
               </div>
             )}
 

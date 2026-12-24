@@ -343,12 +343,25 @@ export type DailyBookTrack =
   | 'oromo-classical'
   | 'multilingual-treatise';
 
+export interface DailyAvoidBookSummary {
+  title: string;
+  genre?: string;
+  formatStyle?: string;
+  themesOrMotifs?: string;
+  synopsis?: string;
+  dateKey?: string;
+}
+
 export interface DailyAutoBookHistoryEntry {
   dateKey: string;
   bookId: string;
   title: string;
   track: DailyBookTrack;
   language: BookLanguageOption;
+  formatStyle?: string;
+  setting?: string;
+  synopsis?: string;
+  seedId?: string;
   createdAtIso: string;
 }
 

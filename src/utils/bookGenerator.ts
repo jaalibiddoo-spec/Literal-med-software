@@ -664,9 +664,57 @@ export async function fetchDailyBookCheckpoint(dateKey?: string): Promise<{
   }
 }
 
+export function buildDailyAvoidBooks(
+  books: GeneratedBook[] | null | undefined,
+  maxItems = 120
+): Array<{
+  title: string;
+  genre?: string;
+  formatStyle?: string;
+  themesOrMotifs?: string;
+  synopsis?: string;
+  dateKey?: string;
+}> {
+  if (!Array.isArray(books) || books.length === 0) return [];
+  const seen = new Set<string>();
+  const out: Array<{
+    title: string;
+    genre?: string;
+    formatStyle?: string;
+    themesOrMotifs?: string;
+    synopsis?: string;
+    dateKey?: string;
+  }> = [];
+  for (const b of books) {
+    const title = String(b?.title ?? '').trim();
+    if (!title) continue;
+    const key = title.toLowerCase().replace(/[^a-z0-9\u1200-\u137f]+/g, ' ').trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      title: title.slice(0, 160),
+      genre: b.genre ? String(b.genre).slice(0, 100) : undefined,
+      formatStyle: b.formatStyle ? String(b.formatStyle).slice(0, 60) : undefined,
+      themesOrMotifs: b.themesOrMotifs ? String(b.themesOrMotifs).slice(0, 240) : undefined,
+      synopsis: b.synopsis ? String(b.synopsis).slice(0, 260) : undefined,
+      dateKey: b.dailyEditionDateKey ? String(b.dailyEditionDateKey).slice(0, 24) : undefined,
+    });
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
 export async function restoreDailyBookCheckpointToServer(payload: {
   draft?: DailyBookCheckpointDraft | null;
   todayBook?: GeneratedBook | null;
+  avoidBooks?: Array<{
+    title: string;
+    genre?: string;
+    formatStyle?: string;
+    themesOrMotifs?: string;
+    synopsis?: string;
+    dateKey?: string;
+  }>;
 }): Promise<
   (DailyAutoBookStatus & { restoredBook?: boolean; restoredDraft?: boolean }) | null
 > {
@@ -694,6 +742,14 @@ export async function triggerDailyAutoBook(opts?: {
   force?: boolean;
   wait?: boolean;
   track?: DailyBookTrack;
+  avoidBooks?: Array<{
+    title: string;
+    genre?: string;
+    formatStyle?: string;
+    themesOrMotifs?: string;
+    synopsis?: string;
+    dateKey?: string;
+  }>;
 }): Promise<(DailyAutoBookStatus & { book?: GeneratedBook | null; error?: string }) | null> {
   const res = await fetch('/api/ai/daily-book/trigger', {
     method: 'POST',
@@ -701,6 +757,9 @@ export async function triggerDailyAutoBook(opts?: {
     body: JSON.stringify({
       force: Boolean(opts?.force),
       wait: opts?.wait ?? true,
+      ...(Array.isArray(opts?.avoidBooks) && opts.avoidBooks.length > 0
+        ? { avoidBooks: opts.avoidBooks }
+        : {}),
     }),
   });
   const data = (await res.json()) as DailyAutoBookStatus & {

@@ -29,6 +29,7 @@ import {
   fetchCloudBooks,
   fetchCloudLexicon,
   fetchCloudProjects,
+  formatFirebaseAuthError,
   listPublicShares,
   publishPublicShare,
   signInWithGooglePopup,
@@ -37,6 +38,7 @@ import {
   syncLexiconEntryToCloud,
   syncProjectToCloud,
 } from '../utils/firebaseSync';
+import { isFirebaseNetworkError } from '../utils/firebaseClient';
 import { LANGUAGE_LABELS } from '../utils/languageEngine';
 import { DEFAULT_LEXICON_ENTRIES } from '../utils/lexiconEngine';
 
@@ -82,10 +84,16 @@ export const CloudLibraryView: React.FC<CloudLibraryViewProps> = ({
   const [newNotes, setNewNotes] = useState('');
 
   const formatUiError = (err: unknown, fallback: string): string => {
+    if (isFirebaseNetworkError(err)) {
+      return 'Cloud Sync is temporarily offline (network or firewall blocked the connection). Your local files remain saved—check your connection and retry.';
+    }
     const raw = err instanceof Error ? err.message : fallback;
     try {
       const parsed = JSON.parse(raw) as { error?: string };
       if (parsed && typeof parsed.error === 'string') {
+        if (isFirebaseNetworkError(parsed.error)) {
+          return 'Cloud Sync is temporarily offline (network or firewall blocked the connection). Your local files remain saved—check your connection and retry.';
+        }
         return parsed.error;
       }
     } catch {
@@ -118,8 +126,8 @@ export const CloudLibraryView: React.FC<CloudLibraryViewProps> = ({
       await signInWithGooglePopup();
       setStatusMsg('Signed in with Google. Your projects, books, and lexicon are ready to sync.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Google Sign-In failed.';
-      if (!/popup-closed-by-user/i.test(msg)) {
+      const msg = formatFirebaseAuthError(err);
+      if (msg) {
         setErrorMsg(msg);
       }
     } finally {

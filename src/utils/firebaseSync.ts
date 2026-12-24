@@ -35,6 +35,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  isFirebaseNetworkError,
 } from './firebaseClient';
 import { sanitizeSafeHttpUrl } from './citationEngine';
 
@@ -54,9 +55,38 @@ function timestampToIso(ts: unknown): string {
   return new Date().toISOString();
 }
 
+export function formatFirebaseAuthError(error: unknown): string {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  const rawMsg = error instanceof Error ? error.message : String(error ?? '');
+  if (code === 'auth/network-request-failed' || isFirebaseNetworkError(error)) {
+    return 'Unable to reach Google Sign-In or Cloud Sync right now. Please check your internet connection, VPN, or browser ad-blocker, then try again. Your local studio files remain safe on this device.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Google Sign-In popup was blocked by your browser. Please allow popups for this site and try again.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This app domain is not yet listed in Firebase Authorized Domains.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return '';
+  }
+  return rawMsg || 'Google Sign-In failed.';
+}
+
 export async function signInWithGooglePopup(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    return result.user;
+  } catch (error) {
+    const friendly = formatFirebaseAuthError(error);
+    if (friendly) {
+      throw new Error(friendly);
+    }
+    throw error;
+  }
 }
 
 export async function signOutAccount(): Promise<void> {
@@ -64,7 +94,14 @@ export async function signOutAccount(): Promise<void> {
 }
 
 export function subscribeAuthState(cb: (user: User | null) => void): () => void {
-  return onAuthStateChanged(auth, cb);
+  return onAuthStateChanged(auth, cb, (error) => {
+    if (isFirebaseNetworkError(error)) {
+      console.warn('Auth state refresh deferred due to temporary network outage.');
+    } else {
+      console.warn('Auth observer error:', error);
+    }
+    cb(null);
+  });
 }
 
 export async function syncProjectToCloud(uid: string, project: DocumentProject): Promise<void> {
